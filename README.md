@@ -1,18 +1,20 @@
 # Agent Flow Studio
 
-See how a Python support workflow handles a customer request. Select an agent to read its responsibilities, follow its handoffs, inspect tools and guardrails, or edit its configuration. Saving an edit updates the Python file in your local project.
+Agent Flow Studio turns an OpenAI Agents SDK Python project into an interactive workflow map. Follow a handoff, inspect the guardrail that runs before an agent, or change an agent’s model and preview the exact Python edit.
 
 ![Order support configuration and its two-way handoff with complaint resolution](docs/studio.png)
 
 ## Run locally
 
-Clone or download this project, open a terminal in its root, and run the included example with Python 3.10 or newer.
+With Python 3.10 or newer, clone the standalone repository and start the included support workflow.
 
 ```sh
+git clone https://github.com/thsonvt/agent-flow-studio.git
+cd agent-flow-studio
 python -m agent_flow_studio examples/support
 ```
 
-Open [Agent Flow Studio on localhost](http://127.0.0.1:8765). The studio reads Python source on your computer. Exploring and editing work offline without an API key or the OpenAI Agents SDK.
+Open [Agent Flow Studio on localhost](http://127.0.0.1:8765). The studio reads Python source on your computer. Exploring and editing Python source work offline without an API key or the SDK. The live model picker uses the internet to fetch model availability and OpenAI’s descriptions.
 
 To open your own project, replace `examples/support` with its directory. Use `--port` to select another local port. To install the command into an existing Python environment, run `python -m pip install .` and then `agent-flow-studio /path/to/project`.
 
@@ -20,8 +22,12 @@ To open your own project, replace `examples/support` with its directory. Use `--
 
 1. Open **Order support** in the example. Follow its handoff to **Complaint resolution** and the return route for a shipping question.
 2. Choose **Configure agent** and change when the order agent should escalate. Handoffs determine which agents it can transfer to. The instructions describe when the model should choose a transfer.
-3. Preview the Python changes and save. Open `examples/support/agents.py` or run `git diff -- examples/support/agents.py` to see the change. If someone edits the file during your session, refresh and review the new version before saving.
-4. Select **Customer support** to inspect its blocking input guardrail. It checks the length of the incoming message before the entry agent runs.
+3. Click **Sync with Python** to preview an edit, then click it again to save and rebuild the diagram. With no pending edit, the same button rescans Python immediately. Open `examples/support/agents.py` or run `git diff -- examples/support/agents.py` to see the change. If someone edits the file during your session, refresh and review the new version before saving.
+4. Follow the flow from top to bottom. A return arrow shows a handoff back to an earlier agent. Select the guardrail above **Customer support** to inspect its check. It checks the length of the incoming message before the entry agent runs.
+
+Each agent card shows its Python model. Choosing a model in the dropdown saves that field immediately to the agent’s Python declaration. Instruction and handoff edits keep their separate preview and save step. **SDK default** lets the SDK choose the model. Studio loads OpenAI’s public model index on opening, or your project’s model list when the server has `OPENAI_API_KEY`. **Refresh models** fetches the list again. The catalog includes specialized models whose supported endpoints and tools vary. [OpenAI model catalog](https://developers.openai.com/api/docs/models/all) · [Models API](https://developers.openai.com/api/reference/resources/models/methods/list)
+
+The panel button beside the Studio title collapses or expands navigation. On desktop, drag the divider on the inspector’s left edge to adjust its width. Keyboard users can focus the divider and use the arrow keys. Studio remembers both settings in this browser. Click empty canvas space to close the inspector. Select a component to reopen it.
 
 ## Source support
 
@@ -35,4 +41,4 @@ To execute the sample as a conversation, install `openai-agents` in your Python 
 python -m unittest discover -s tests
 ```
 
-[MIT license](LICENSE)
+[Changelog](CHANGELOG.md) · [MIT license](LICENSE)

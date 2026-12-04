@@ -57,9 +57,14 @@ class Module:
                     if isinstance(target, ast.Name):
                         self.bind(node, target.id, node.value)
                     elif isinstance(target, ast.Attribute) and target.attr in RELATIONS:
-                        self.updates.append((target, node.value))
+                        self.updates.append((target, node, "replace", node.value))
             elif isinstance(node, ast.Call):
                 self.calls.append(node)
+                method = node.func
+                if (isinstance(method, ast.Attribute) and method.attr in {"append", "extend"}
+                        and isinstance(method.value, ast.Attribute) and method.value.attr in RELATIONS
+                        and len(node.args) == 1 and not node.keywords):
+                    self.updates.append((method.value, self.parents[node], method.attr, node.args[0]))
         self.agents = [call for call in self.calls if self.sdk_name(call.func) == "Agent"]
 
     def scope(self, node):
@@ -187,19 +192,29 @@ def graph(project, module, covered):
         config = fields(call)
         name = project.display(home, config.get("name") or arguments(call)) or f"Agent at line {call.lineno}"
         text = {field: project.display(home, config.get(field)) for field in ("instructions", "handoff_description", "model")}
-        node(home, call, "agent", name, description="", **text)
+        model = config.get("model")
+        editable = (isinstance(model, ast.Constant) and (model.value is None or isinstance(model.value, str))
+                    or model is None and None not in config and not call.args)
+        if isinstance(model, ast.Constant) and model.value is None:
+            text["model"] = ""
+        node(home, call, "agent", name, description="", model_editable=editable, **text)
         attachments = {field: expr for field, expr in config.items() if field in RELATIONS}
         for kw in call.keywords:
             if kw.arg is None:
                 reference = node(home, kw.value, "reference", "**" + ast.unparse(kw.value),
                                  description="Additional agent settings are supplied by Python.")
                 edge(key, reference, "reference", "Uses configuration")
-        for target, value in home.updates:
+        additions = {}
+        for target, statement, operation, value in home.updates:
             if home.scope(target) is home.scope(call) and project.resolve(home, target.value)[1] is call:
-                if home.parents[home.parents[target]] is home.scope(target):
-                    attachments[target.attr] = value
+                if home.parents.get(statement) is home.scope(target):
+                    if operation == "replace":
+                        attachments[target.attr] = value
+                        additions.pop(target.attr, None)
+                    else:
+                        additions.setdefault(target.attr, []).append((operation, value))
                 else:
-                    ref = node(home, home.parents[target], "reference", ast.unparse(target),
+                    ref = node(home, statement, "reference", ast.unparse(target),
                                description="This registration depends on a branch in the Python code.")
                     edge(key, ref, "reference", "Conditional registration")
         for field, expr in attachments.items():
@@ -212,6 +227,20 @@ def graph(project, module, covered):
                 continue
             for item in values.elts:
                 connect(key, owner, item, kind, label)
+        for field, mutations in additions.items():
+            kind, label = RELATIONS[field]
+            for operation, expr in mutations:
+                if operation == "append":
+                    connect(key, home, expr, kind, label)
+                else:
+                    owner, items = project.resolve(home, expr)
+                    if isinstance(items, (ast.List, ast.Tuple)):
+                        for item in items.elts:
+                            connect(key, owner, item, kind, label)
+                    else:
+                        ref = node(home, expr, "reference", ast.unparse(expr),
+                                   description="Python determines the additional destinations at runtime.")
+                        edge(key, ref, kind, label)
         return key
 
     def connect(key, owner, item, kind, label):
@@ -292,10 +321,13 @@ def graph(project, module, covered):
     return dict(id="source:" + module.relative, label=module.relative, root=root, has_entry=has_entry, nodes=list(nodes.values()), edges=edges)
 
 
-def discover(project: Path, covered=None):
+def discover(project: Path, covered=None, *, directory=None):
     index = Project(project)
     workflows = []
-    for directory, names, files in os.walk(index.root):
+    search_root = Path(directory).resolve() if directory is not None else index.root
+    if not search_root.is_relative_to(index.root):
+        raise ValueError("The scan directory must belong to the project.")
+    for directory, names, files in os.walk(search_root):
         names[:] = sorted(name for name in names if name not in SKIP and not name.startswith(".")
                           and not (Path(directory, name) / ".git").exists())
         for name in sorted(files):

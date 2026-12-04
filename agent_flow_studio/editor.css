@@ -1,17 +1,4 @@
-.routes-panel {
-  padding: 12px clamp(16px, 2vw, 32px);
-  background: #fff;
-  border-bottom: 1px solid var(--line);
-}
-.routes-panel h3, .edit-preview h4 { margin: 0 0 7px; font-size: 13px; }
-.route-rows { display: flex; flex-wrap: wrap; gap: 6px 12px; }
-.route-pair { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; }
-.route-endpoint {
-  border: 1px solid #d7dcf2; border-radius: 6px; background: #f6f7ff;
-  color: #3443a4; font-size: 12px; padding: 3px 7px; overflow-wrap: anywhere;
-}
-.route-endpoint:hover { background: #e8ebff; }
-.route-arrow { color: #515e78; }
+.edit-preview h4 { margin: 0 0 7px; font-size: 13px; }
 .route-note, .edit-status, .edit-saved { color: var(--muted); font-size: 12px; line-height: 1.5; }
 .configure-agent { border-bottom: 1px solid var(--line); padding: 14px 0; }
 .configure-agent > summary { color: #3044bd; }

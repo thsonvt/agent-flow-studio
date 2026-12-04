@@ -18,6 +18,14 @@ class EditingTests(unittest.TestCase):
         details = metadata(self.project, "workflow.py", line)
         return dict(path="workflow.py", line=line, revision=details["revision"], **settings)
 
+    def test_model_switch_and_default_preserve_computed_models(self):
+        self.file.write_text("from agents import Agent\na = Agent(name='A', model='old')\nb = Agent(name='B', model=pick_model())\n")
+        change(self.project, self.edit(2, fields={"model": "next-model"}), True)
+        self.assertEqual(metadata(self.project, "workflow.py", 2)["fields"]["model"], "next-model")
+        change(self.project, self.edit(2, fields={"model": ""}), True)
+        self.assertIn("model=None", self.file.read_text())
+        self.assertNotIn("model", metadata(self.project, "workflow.py", 3)["fields"])
+
     def test_forward_route_and_reverse_route_run(self):
         code = """from agents import Agent
 def build():

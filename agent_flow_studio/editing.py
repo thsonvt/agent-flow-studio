@@ -12,7 +12,7 @@ import threading
 import tokenize
 
 
-TEXT_FIELDS = ("name", "instructions", "handoff_description")
+TEXT_FIELDS = ("name", "instructions", "handoff_description", "model")
 _LOCK = threading.Lock()
 
 
@@ -94,6 +94,8 @@ class Declaration:
             if self.call.args and key not in self.kwargs:
                 continue
             if value is None and None not in self.kwargs:
+                self.fields[key] = ""
+            elif key == "model" and isinstance(value, ast.Constant) and value.value is None:
                 self.fields[key] = ""
             elif isinstance(value, ast.Constant) and isinstance(value.value, str):
                 if not _source_contains_comment(ast.get_source_segment(self.text, value)):
@@ -186,6 +188,11 @@ class Declaration:
             if value == self.fields[name]:
                 continue
             literal = repr(value).encode(self.encoding, "backslashreplace").decode(self.encoding)
+            if name == "model":
+                if value != value.strip() or any(char.isspace() for char in value):
+                    raise ValueError("Select a valid model identifier.")
+                if not value:
+                    literal = "None"  # The Agents SDK resolves its default model at runtime.
             if name in self.kwargs:
                 replacements.append((*self.span(self.kwargs[name]), literal))
             else:

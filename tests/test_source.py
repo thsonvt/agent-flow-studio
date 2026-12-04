@@ -85,3 +85,17 @@ root = Agent(name="Root", input_guardrails=[InputGuardrail(guardrail_function=ch
             guards = {n["name"]: n for n in flow["nodes"] if n["kind"] == "guardrail"}
             self.assertTrue(guards["check"]["blocking"])
             self.assertIn("redact", guards)
+
+    def test_rescan_discovers_escalation_and_new_route(self):
+        with tempfile.TemporaryDirectory() as folder:
+            project = Path(folder)
+            source = project / "team.py"
+            initial = 'from agents import Agent\ncomplaints = Agent(name="Complaint resolution")\n'
+            source.write_text(initial)
+            self.assertEqual(len(discover(project)[0]["nodes"]), 1)
+            source.write_text(initial + 'human = Agent(name="Escalate to Human")\ncomplaints.handoffs.append(human)\n')
+            flow, = discover(project)
+            names = {n["id"]: n["name"] for n in flow["nodes"]}
+            route, = flow["edges"]
+            self.assertEqual((names[route["from"]], route["kind"], names[route["to"]]),
+                             ("Complaint resolution", "handoff", "Escalate to Human"))

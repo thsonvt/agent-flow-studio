@@ -28,43 +28,160 @@
       body: JSON.stringify(payload),
     } : {};
     const response = await fetch(url, options);
+    if (url === '/api/models' && response.status === 404) {
+      throw new Error('The running Studio server needs an update. Restart Studio and reload this page.');
+    }
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'The local server could not complete this request.');
     return result;
   }
 
-  window.renderAgentOverview = function(flow, container) {
-    if (!container) return;
-    container.replaceChildren();
-    const routes = flow.edges.filter(edge => edge.kind === 'handoff');
-    const byId = new Map(flow.nodes.map(node => [node.id, node]));
-    const section = element('section', 'routes-panel');
-    const heading = element('h3', '', 'Handoff routes');
-    const rows = element('div', 'route-rows');
-    const seen = new Set();
-    function endpoint(id) {
-      const target = byId.get(id);
-      return button(target.name, 'route-endpoint', () => pick(id, true));
+  let catalogModels = [];
+  function fillPicker(select, value) {
+    select.replaceChildren(new Option('SDK default', ''));
+    const listed = new Set(catalogModels.map(model => model.id));
+    if (value && !listed.has(value)) select.add(new Option(value, value));
+    const groups = new Map();
+    for (const model of catalogModels) {
+      if (model.group && !groups.has(model.group)) {
+        const group = element('optgroup');
+        group.label = model.group;
+        select.append(group);
+        groups.set(model.group, group);
+      }
+      const option = new Option(model.description ? model.id + ' — ' + model.description : model.id, model.id);
+      (groups.get(model.group) || select).append(option);
     }
-    for (const edge of routes) {
-      if (!byId.has(edge.from) || !byId.has(edge.to)) continue;
-      const key = JSON.stringify([edge.from, edge.to]);
-      if (seen.has(key)) continue;
-      const reverse = edge.from !== edge.to && routes.some(r => r.from === edge.to && r.to === edge.from);
-      seen.add(key);
-      if (reverse) seen.add(JSON.stringify([edge.to, edge.from]));
-      const route = element('div', 'route-pair');
-      const arrow = element('span', 'route-arrow', reverse ? '↔' : '→');
-      arrow.setAttribute('role', 'img');
-      const direction = reverse ? 'Handoff in either direction' : 'Hands off to';
-      arrow.setAttribute('aria-label', direction);
-      arrow.title = direction;
-      route.append(endpoint(edge.from), arrow, endpoint(edge.to));
-      rows.append(route);
+    select.value = value;
+    showDescription(select);
+  }
+
+  function showDescription(select) {
+    const summary = select.parentElement?.querySelector('.model-description');
+    if (summary) summary.textContent = catalogModels.find(model => model.id === select.value)?.description || '';
+  }
+
+  window.refreshModels = async function() {
+    const refresh = document.getElementById('refresh-models');
+    const status = document.getElementById('model-catalog-status');
+    refresh.disabled = true;
+    status.textContent = 'Loading OpenAI models…';
+    try {
+      const result = await api('/api/models');
+      catalogModels = result.models;
+      for (const select of document.querySelectorAll('.card-model select')) fillPicker(select, select.value);
+      status.textContent = result.source + ' · ' + result.models.length + ' models';
+      if (result.models.some(model => model.description)) {
+        const source = element('a', '', 'OpenAI descriptions');
+        source.href = 'https://developers.openai.com/api/docs/models/all';
+        source.target = '_blank';
+        source.rel = 'noopener noreferrer';
+        status.append(' · ', source);
+      }
+    } catch (error) {
+      status.textContent = error.message + (catalogModels.length ? ' Showing the previous list.' : '');
+    } finally { refresh.disabled = false; }
+  };
+
+  window.agentModelPicker = function(node) {
+    const label = element('label', 'card-model', 'Model');
+    const original = node.model ?? '';
+    if (!window.AGENT_FLOW_LIVE || node.model_editable === false) {
+      label.append(element('span', '', original || 'SDK default'));
+      return label;
     }
-    if (!rows.childElementCount) rows.append(element('span', 'route-note', 'No handoff routes found in this view.'));
-    section.append(heading, rows);
-    container.append(section);
+    const select = element('select');
+    select.setAttribute('aria-label', 'Model for ' + node.name);
+    const summary = element('span', 'model-description');
+    label.append(select, summary);
+    fillPicker(select, original);
+    select.onchange = async () => {
+      const value = select.value;
+      const status = document.getElementById('sync-status');
+      const workspace = document.querySelector('main');
+      const form = document.querySelector('.agent-form');
+      const draft = form?.hasChanges() ? form : null;
+      const draftNode = nodes.get(selected);
+      workspace.inert = true;
+      let saved = false;
+      try {
+        status.textContent = 'Saving model…';
+        const {path, line, code} = node.source;
+        const metadata = await api('/api/edit?' + new URLSearchParams({path, line}));
+        if (metadata.source_code !== code || !Object.hasOwn(metadata.fields, 'model')) {
+          throw new Error('The declaration changed or its model is computed. Sync with Python to inspect it.');
+        }
+        if (draft && draftNode.source.path === path && draft.revision() !== metadata.revision) {
+          throw new Error('The file changed since your pending edit. Review it before saving a new model.');
+        }
+        const result = await api('/api/save', {path, line, revision: metadata.revision, fields: {model: value}});
+        saved = true;
+        node.model = value;
+        if (draft && draftNode.source.path === path) draft.acceptRevision(result.revision);
+        await reloadCatalog(draft ? draftNode : node, draft);
+        status.textContent = 'Model saved to ' + path + (draft ? '. Other edits are still pending.' : '.');
+      } catch (error) {
+        if (!saved) select.value = original;
+        showDescription(select);
+        status.textContent = saved ? 'Model saved. Sync with Python to refresh the diagram.' : error.message;
+      } finally {
+        workspace.inert = false;
+      }
+    };
+    return label;
+  };
+
+  async function reloadCatalog(oldNode, draft) {
+    const savedShell = draft?.closest('.configure-agent');
+    // The local page already rebuilds the whole catalog on GET, including trusted lab factories.
+    const response=await fetch(location.pathname,{cache:'no-store'});
+    if(!response.ok) throw new Error('Could not read the project. Check the local server and retry.');
+    const html=new DOMParser().parseFromString(await response.text(),'text/html');
+    const catalog=JSON.parse(html.getElementById('agent-data').textContent);
+    const oldFlow=flow?.id;
+    workflows=catalog.workflows;
+    const select=document.getElementById('workflow');
+    select.replaceChildren(...workflows.map(w=>new Option(w.label,w.id)));
+    select.disabled=!workflows.length;
+    document.getElementById('search').disabled=!workflows.length;
+    if(!workflows.length) {
+      mapObserver?.disconnect(); flow=null; nodes=new Map(); selected=null;
+      for(const id of ['graph','inventory','identity','details','legend','count']) document.getElementById(id).replaceChildren();
+      document.getElementById('map-title').textContent='No agent declarations found';
+    } else {
+      const next=workflows.find(w=>w.id===oldFlow) || workflows[0];
+      document.getElementById('map-title').textContent='Relationship map';
+      select.value=next.id;setWorkflow(next.id);
+      const candidates=next.nodes.filter(n=>n.source?.path===oldNode?.source?.path && n.name===oldNode?.name && n.kind===oldNode?.kind);
+      const match=candidates.find(n=>n.source.line===oldNode.source.line) || candidates[0];
+      if(match) {
+        pick(match.id);
+        if (savedShell) {
+          // The existing form owns the pending values; preserve it across the rescan.
+          oldNode.source = match.source;
+          document.querySelector('.configure-agent').replaceWith(savedShell);
+        }
+      }
+    }
+  }
+
+  window.syncWithPython = async function() {
+    const sync=document.getElementById('sync'), status=document.getElementById('sync-status');
+    const form=document.querySelector('.agent-form');
+    if(form?.hasChanges()) {
+      form.closest('details').open=true;
+      await form.syncDraft();
+      return;
+    }
+    sync.disabled=true;
+    const workspace=document.querySelector('main');
+    workspace.inert=true;
+    status.textContent='Reading Python…';
+    try {
+      await reloadCatalog(nodes?.get(selected));
+      status.textContent='Diagram synced with Python.';
+    } catch(error) { status.textContent=error.message; }
+    finally { workspace.inert=false; sync.disabled=false; sync.focus(); }
   };
 
   function showForm(metadata, shell, node, flow) {
@@ -123,6 +240,7 @@
         location.reload();
       } catch (error) {
         clearPreview();
+        document.getElementById('sync-status').textContent=error.message;
         status.textContent = error.message;
         lock(false);
       }
@@ -147,6 +265,23 @@
       const next = changes();
       return Object.keys(next.fields).length > 0 || Object.hasOwn(next, 'selected_routes');
     }
+    form.revision=()=>metadata.revision;
+    form.acceptRevision=revision=>{
+      metadata.revision=revision;
+      clearPreview();
+      status.textContent='';
+    };
+    form.hasChanges=dirty;
+    form.syncDraft=async () => {
+      const summary=document.getElementById('sync-status');
+      if(review.disabled && !previewed) return;
+      if(previewed) {
+        if(!save.disabled) save.click();
+      } else if(form.reportValidity()) {
+        summary.textContent='Review the Python diff, then click Sync with Python again to save.';
+        form.requestSubmit();
+      }
+    };
     function clearPreview() {
       diffBox.hidden = true;
       previewed = null;
@@ -156,8 +291,10 @@
       for (const box of choices) box.disabled = busy;
       review.disabled = busy || !dirty();
       save.disabled = busy;
+      document.getElementById('sync').disabled=busy;
     }
     form.addEventListener('input', () => {
+      document.getElementById('sync-status').textContent='';
       clearPreview();
       review.disabled = !dirty();
       status.textContent = '';
@@ -176,6 +313,7 @@
         status.textContent = previewed ? 'Review the changes, then save.' : 'No changes to save.';
       } catch (error) {
         clearPreview();
+        document.getElementById('sync-status').textContent=error.message;
         status.textContent = error.message;
       } finally {
         lock(false);
@@ -183,6 +321,7 @@
     });
     form.append(review, status, diffBox);
     shell.append(form);
+    return form;
   }
 
   window.renderAgentEditor = function(node, flow, container) {
@@ -191,8 +330,8 @@
     const toggle = element('summary', '', 'Configure agent');
     shell.append(toggle);
     container.append(shell);
-    shell.addEventListener('toggle', async () => {
-      if (!shell.open || shell.childElementCount > 1) return;
+    let pending;
+    async function load() {
       const message = element('p', 'route-note', 'Reading configuration…');
       shell.append(message);
       try {
@@ -204,11 +343,13 @@
           return;
         }
         message.remove();
-        showForm(metadata, shell, node, flow);
+        return showForm(metadata, shell, node, flow);
       } catch (error) {
         message.textContent = error.message;
       }
-    });
+    }
+    shell.loadForm = () => pending ??= load();
+    shell.addEventListener('toggle', () => { if (shell.open) shell.loadForm(); });
   };
 
   window.restoreAgentSelection = function(workflows) {

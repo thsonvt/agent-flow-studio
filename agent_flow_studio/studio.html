@@ -15,8 +15,12 @@ svg{width:18px;height:18px;display:inline-block;flex-shrink:0}.brand-icon svg{wi
 .search{position:relative;display:flex;align-items:center;margin:22px 0 20px}.search svg{position:absolute;left:10px;color:var(--muted);width:15px}.search input{width:100%;padding:8px 8px 8px 32px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:13px}.group-heading{display:flex;justify-content:space-between;align-items:center;margin:20px 9px 7px}.group-heading span{letter-spacing:0}.item{border:1px solid transparent;border-radius:8px;background:transparent;text-align:left;width:100%;padding:6px 8px;font-size:13px;font-weight:550;overflow-wrap:anywhere}.item:hover,.detail-link:hover{background:#e8edf7}.item[aria-current=true]{background:#e7eaff;color:#2439b7;border-color:#d3d9ff}
 .mark{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:7px;flex:none;background:var(--tint);color:var(--tone)}.mark svg{width:16px;height:16px}.agent{--tone:#4654c6;--tint:#eceeff}.tool{--tone:#157256;--tint:#dff6ed}.guardrail{--tone:#a35015;--tint:#fff0da}
 .map{background:#f9fafc;min-width:0}.map-top{padding:24px clamp(16px,2vw,32px) 19px;background:#fff;border-bottom:1px solid var(--line)}.title-row{justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px}.count{font-size:12px;color:var(--muted)}.legend{font-size:12px;color:var(--muted);gap:16px;flex-wrap:wrap;margin-top:10px}.legend span{display:flex;gap:6px;align-items:center}.legend i{width:7px;height:7px;border-radius:50%;background:var(--tone)}
-.surface{padding:38px clamp(12px,2vw,34px);background-image:radial-gradient(#d0d7e5 .85px,transparent .85px);background-size:17px 17px;min-height:calc(100% - 102px);display:flex;align-items:flex-start}.connections{width:100%;display:grid;grid-template-columns:minmax(105px,1fr) 34px minmax(140px,1.18fr);align-items:center;margin:auto 0}
-.focus-card,.neighbor{background:white;border:1px solid #d8dee8;border-radius:12px;box-shadow:0 2px 5px #2433490c;text-align:left;width:100%;min-width:0;overflow-wrap:anywhere}.focus-card{border:2px solid var(--tone);padding:15px 13px;box-shadow:0 0 0 4px var(--tint),0 4px 16px #41496e10}.focus-card .mark{width:32px;height:32px}.node-name{font-size:14px;font-weight:650;letter-spacing:-.025em;line-height:1.3}.focus-card .node-name{font-size:17px;display:block;margin-top:12px}.kind-label{display:block;font-size:11px;color:var(--muted);margin-top:3px}.branches{grid-column:3}.branch{position:relative;padding:6px 0}.branch::before,.branch::after{content:"";position:absolute;pointer-events:none}.branch::before{width:16px;left:-16px;top:50%;border-bottom:1.5px solid #a5b0c8}.branch::after{left:-16px;height:100%;top:0;border-left:1.5px solid #a5b0c8}.branch:first-child::after{top:50%;height:50%}.branch:last-child::after{height:50%}.branch:only-child::after{display:none}.trunk{border-top:1.5px solid #a5b0c8;width:19px}.neighbor{display:flex;align-items:center;gap:9px;padding:11px;transition:border-color .12s,box-shadow .12s}.neighbor:hover{border-color:var(--tone);box-shadow:0 3px 12px #344a6b18}.neighbor-copy{min-width:0}.relation{display:block;font-size:11px;line-height:1.4;color:var(--muted)}.neighbor .node-name{display:block;margin-top:2px}.alone{display:block;max-width:280px}
+.surface{padding:16px 8px;background-image:radial-gradient(#d0d7e5 .85px,transparent .85px);background-size:17px 17px}
+.connections{position:relative;display:flex;flex-direction:column;align-items:center;gap:38px;padding:18px 0;isolation:isolate}
+.flow-node{position:relative;width:min(52%,280px);padding:10px 14px;display:flex;align-items:center;gap:10px;border:1px solid #c4cddd;border-radius:10px;background:white;text-align:left;box-shadow:0 2px 5px #2433490c;min-height:56px}
+.flow-node:hover,.flow-node[aria-pressed=true]{border-color:var(--tone);box-shadow:0 0 0 2px var(--tint)}
+.flow-node strong,.flow-node small{display:block;overflow-wrap:anywhere}.flow-node small{font-size:11px;color:var(--muted)}.flow-lines{position:absolute;inset:0;width:100%;height:100%;z-index:-1;overflow:visible}.edge-text{font:11px Inter,sans-serif;fill:#425275;paint-order:stroke;stroke:#f9fafc;stroke-width:5px;stroke-linejoin:round}
+.map-actions{display:flex;align-items:center;gap:12px}.sync-button{border:1px solid #c5ccec;background:#f2f4ff;color:#283ea4;padding:6px 10px;border-radius:7px;font-size:13px;font-weight:600}.sync-status{color:var(--muted);font-size:12px;margin-top:6px}.sync-status:empty{display:none}
 .inspector{background:white;border-left:1px solid var(--line);min-width:0}.inspector-top{border-bottom:1px solid var(--line);padding:24px 20px 19px}.identity{align-items:flex-start;margin:13px 0 0}.identity h2{font-size:21px;overflow-wrap:anywhere;line-height:1.22}.kind-tag{font-size:12px;color:var(--muted);margin-top:4px}.inspector-body{padding:0 20px 30px}.detail{padding:16px 0;border-bottom:1px solid #e7eaf0}.detail h3{margin:0 0 7px}.detail p{font-size:13px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}.metadata{display:grid;grid-template-columns:auto 1fr;gap:6px 9px;font-size:12px}.metadata dt{color:var(--muted)}.metadata dd{margin:0;overflow-wrap:anywhere}.detail-link{width:100%;border:0;background:transparent;border-radius:5px;color:#3547ad;display:block;text-align:left;padding:4px 0;font-size:12px;overflow-wrap:anywhere}
 summary{cursor:pointer;font-weight:650;font-size:13px}.file-line{font:11px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere;color:var(--muted);margin-top:8px}.file-line svg{width:14px;height:14px}.code{background:#182238;color:#edf2ff;border-radius:8px;padding:12px;font:11.5px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;overflow:auto;max-height:470px;tab-size:4}.empty{padding:8px;color:var(--muted);font-size:13px}
 @media(min-width:980px){.layout{height:calc(100vh - 66px);min-height:500px}.sidebar,.inspector,.map{overflow:auto}.map{display:flex;flex-direction:column}.surface{flex:1}}
@@ -24,19 +28,42 @@ summary{cursor:pointer;font-weight:650;font-size:13px}.file-line{font:11px/1.5 u
 @media(max-width:630px){header{height:55px;padding:0 14px}.source-tag{display:none}.layout{display:block}.sidebar{border-right:0;border-bottom:1px solid var(--line);padding:12px 14px}.workflow-label{margin-left:0}.search{margin:12px 0 8px}#inventory{max-height:158px;overflow:auto}.group-heading{margin:10px 4px 3px}.item{display:inline-flex;width:auto;max-width:100%;margin:2px;padding:4px 6px}.surface{padding:24px 13px}.map-top,.inspector-top{padding:16px}.inspector-body{padding:0 16px 20px}.connections{grid-template-columns:minmax(90px,1fr) 24px minmax(125px,1.2fr)}.trunk{width:9px}.focus-card,.neighbor{padding:9px}.neighbor{gap:5px}.neighbor .node-name{font-size:13px}}
 .reference,.issue{--tone:#705748;--tint:#f1eae5}
 @media(min-width:980px){.surface{min-height:380px}}
+.node-wrap{width:min(54%,290px)}.node-wrap .flow-node{width:100%}
+.node-wrap:has(.card-model) .flow-node{border-radius:10px 10px 0 0}
+.card-model{display:flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid #c4cddd;border-top:0;border-radius:0 0 10px 10px;background:#f5f6fc;color:#4a5676;font-size:11px;overflow-wrap:anywhere}
+.card-model{flex-wrap:wrap}.model-description{display:none;flex-basis:100%;line-height:1.45}.node-wrap:has([aria-pressed=true]) .model-description:not(:empty){display:block}
+.card-model select{min-width:0;flex:1;background:white;border:1px solid #c8cee1;border-radius:5px;padding:2px;color:#243c75;font:inherit}
+#model-catalog{font-size:11px;color:var(--muted);margin-top:8px}#refresh-models{border:0;background:transparent;color:#3247ac;font:inherit;text-decoration:underline}
+@media(max-width:630px){.node-wrap{width:65%}}
+#nav-toggle{display:grid;place-items:center;background:white;color:#526078;border:1px solid var(--line);border-radius:7px;width:32px;height:32px}
+#nav-toggle:hover,#nav-toggle[aria-expanded=false]{background:#eef1ff;color:var(--blue)}
+#inspector-divider{display:none}
+@media(min-width:980px){
+ .layout{--nav-width:clamp(210px,18vw,278px);grid-template-columns:var(--nav-width) minmax(320px,1fr) 9px var(--inspector-width,clamp(288px,26vw,410px))}
+ .layout.nav-closed{--nav-width:0px}.sidebar{grid-column:1}.map{grid-column:2}
+ #inspector-divider{grid-column:3;display:grid;place-items:center;cursor:col-resize;touch-action:none;background:#f4f6fa;border-inline:1px solid var(--line)}
+ #inspector-divider::after{content:"";width:3px;height:32px;border-radius:4px;background:#abb5c8}
+ #inspector-divider:hover,#inspector-divider:focus-visible,.resizing #inspector-divider{background:#dbe1ff;outline:none}
+ #inspector-divider:hover::after,#inspector-divider:focus-visible::after,.resizing #inspector-divider::after{background:var(--blue)}
+ .resizing{user-select:none;cursor:col-resize}.inspector{grid-column:4;border-left:0}
+}
+@media(min-width:631px) and (max-width:979px){.layout.nav-closed{grid-template-columns:0 minmax(0,1fr)}.map{grid-column:2}}
+.layout.inspector-closed #component-inspector,.layout.inspector-closed #inspector-divider{display:none}
+@media(min-width:980px){.layout.inspector-closed{grid-template-columns:var(--nav-width) minmax(0,1fr)}}
 /*__EDITOR_STYLE__*/
 </style>
 </head>
 <body>
-<header><div class="brand"><span class="brand-icon" id="brandmark"></span><h1>Agent Flow Studio</h1></div><span class="source-tag" id="platform"></span></header>
+<header><div class="brand"><button type="button" id="nav-toggle" aria-controls="workflow-nav" aria-expanded="true" aria-label="Collapse navigation" title="Collapse navigation"></button><span class="brand-icon" id="brandmark"></span><h1>Agent Flow Studio</h1></div><span class="source-tag" id="platform"></span></header>
 <main class="layout">
-<nav class="sidebar" aria-label="Workflow explorer">
+<nav id="workflow-nav" class="sidebar" aria-label="Workflow explorer">
 <label class="workflow-label" for="workflow">Workflow</label><select class="workflow-picker" id="workflow"></select>
 <label class="search"><span id="searchmark"></span><input type="search" id="search" placeholder="Find a component" aria-label="Find a component"></label>
 <div id="inventory"></div>
 </nav>
-<section class="map" aria-labelledby="map-title"><div class="map-top"><div class="title-row"><h2 id="map-title">Relationship map</h2><span class="count" id="count"></span></div><div class="legend" id="legend"></div></div><div id="route-overview"></div><div class="surface"><div class="connections" id="graph"></div></div></section>
-<aside class="inspector" aria-label="Component inspector"><div class="inspector-top"><span class="panel-label">Inspector</span><div class="identity" id="identity"></div></div><div class="inspector-body" id="details"></div></aside>
+<section class="map" aria-labelledby="map-title"><div class="map-top"><div class="title-row"><h2 id="map-title">Relationship map</h2><div class="map-actions"><span class="count" id="count"></span><button id="sync" class="sync-button" type="button" hidden>Sync with Python</button></div></div><div class="legend" id="legend"></div><div id="model-catalog" hidden><span id="model-catalog-status" role="status"></span> <button id="refresh-models" type="button">Refresh models</button></div><p id="sync-status" class="sync-status" role="status"></p></div><div class="surface"><div class="connections" id="graph"></div></div></section>
+<div id="inspector-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Inspector width" aria-controls="component-inspector" title="Drag to resize the inspector, or use the arrow keys"></div>
+<aside id="component-inspector" class="inspector" aria-label="Component inspector"><div class="inspector-top"><span class="panel-label">Inspector</span><div class="identity" id="identity"></div></div><div class="inspector-body" id="details"></div></aside>
 </main>
 <script>
 const studioConfig = __LIVE_CONFIG__;
@@ -47,7 +74,7 @@ window.AGENT_FLOW_TOKEN = studioConfig.token;
 <script type="application/json" id="agent-data">__AGENT_DATA__</script>
 <script>
 'use strict';
-const workflows = JSON.parse(document.getElementById('agent-data').textContent).workflows;
+let workflows = JSON.parse(document.getElementById('agent-data').textContent).workflows;
 const $ = id => document.getElementById(id);
 function el(tag, cls, value) {
   const e = document.createElement(tag);
@@ -56,6 +83,7 @@ function el(tag, cls, value) {
   return e;
 }
 const paths = {
+  panel:'M3 5h18v14H3zM9 5v14',
   agent:'M7 6h10a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3Zm5-4v4M8 12h1m6 0h1m-7 4h6',
   tool:'m14 6 4 4 3-3a6 6 0 0 1-8 8l-5 5a2 2 0 0 1-3-3l5-5a6 6 0 0 1 8-8Z',
   guardrail:'m12 3 8 3v6c0 4-4 8-8 10-4-2-8-6-8-10V6Zm-4 9 3 3 5-6',
@@ -88,7 +116,11 @@ function connections(id) {
   }).filter(link=>link.node);
 }
 function pick(id,focusHeading=false) {
-  selected=id; renderInventory(); renderGraph(); renderDetails();
+  const wasClosed=document.querySelector('.layout').classList.contains('inspector-closed');
+  document.querySelector('.layout').classList.remove('inspector-closed');
+  if (!(wasClosed && selected===id && focusHeading)) {
+    selected=id; renderInventory(); renderGraph(); renderDetails();
+  }
   if (focusHeading) {
     const heading=document.querySelector('.identity h2');
     heading.focus({preventScroll:true});
@@ -114,21 +146,102 @@ function renderInventory() {
   }
   if(!container.children.length) container.append(el('p','empty','No matching components.'));
 }
-function renderGraph() {
-  const graph=$('graph'), node=nodes.get(selected), links=connections(selected);
-  graph.replaceChildren(); graph.classList.toggle('alone',!links.length);
-  const focus=el('div','focus-card '+node.kind);
-  focus.append(mark(node.kind),el('strong','node-name',node.name),el('span','kind-label',isEntry(node)?'Entry agent':kinds[node.kind] || node.kind));
-  graph.append(focus);
-  if(!links.length) return;
-  const branches=el('div','branches');
-  for(const link of links) {
-    const {node:target,label}=link;
-    const row=el('div','branch'), button=el('button','neighbor '+target.kind), copy=el('span','neighbor-copy');
-    copy.append(el('span','relation',label),el('span','node-name',target.name));
-    button.append(mark(target.kind),copy); button.onclick=()=>pick(target.id,true); row.append(button); branches.append(row);
+// Keep forward routes in source order. Edges that close a cycle use the return lane.
+function flowLayout(workflow) {
+  const forward=new Map(workflow.nodes.map(node=>[node.id,[]]));
+  const incoming=new Map(workflow.nodes.map(node=>[node.id,0]));
+  const edges=[];
+  function reaches(start,target) {
+    const stack=[start], seen=new Set();
+    while(stack.length) {
+      const id=stack.pop();
+      if(id===target) return true;
+      if(seen.has(id)) continue;
+      seen.add(id); stack.push(...forward.get(id));
+    }
+    return false;
   }
-  graph.append(el('div','trunk'),branches);
+  for(const edge of workflow.edges) {
+    if(!forward.has(edge.from) || !forward.has(edge.to)) continue;
+    const guard=nodes.get(edge.to);
+    const blocking=edge.kind==='input_guardrail' && guard.blocking===true;
+    const from=blocking?edge.to:edge.from, to=blocking?edge.from:edge.to;
+    const label=blocking?'Checks input before':edge.kind==='input_guardrail' && guard.blocking===false?'Checks in parallel':(terms[edge.kind]?.[0] || edge.label);
+    edges.push({from,to,label});
+    if(reaches(to,from)) continue;
+    forward.get(from).push(to);
+    incoming.set(to,incoming.get(to)+1);
+  }
+  const order=[], ready=[...incoming.keys()].filter(id=>incoming.get(id)===0);
+  while(ready.length) {
+    const id=ready.shift();
+    order.push(id);
+    for(const next of forward.get(id)) {
+      incoming.set(next,incoming.get(next)-1);
+      if(!incoming.get(next)) ready.push(next);
+    }
+  }
+  return {order,edges};
+}
+let mapObserver;
+function renderGraph() {
+  const graph=$('graph'), {order,edges}=flowLayout(flow);
+  mapObserver?.disconnect();
+  graph.replaceChildren();
+  const ns='http://www.w3.org/2000/svg';
+  function svg(tag,attrs,parent) {
+    const item=document.createElementNS(ns,tag);
+    for(const [key,value] of Object.entries(attrs)) item.setAttribute(key,value);
+    parent.append(item); return item;
+  }
+  const lines=svg('svg',{class:'flow-lines','aria-label':'Directed workflow connections',role:'img'},graph);
+  const defs=svg('defs',{},lines);
+  const marker=svg('marker',{id:'flow-arrow',viewBox:'0 0 8 8',refX:7,refY:4,markerWidth:7,markerHeight:7,orient:'auto'},defs);
+  svg('path',{d:'M0 0 L8 4 L0 8 Z',fill:'#596f9e'},marker);
+  const drawing=svg('g',{},lines), cards=new Map();
+  for(const id of order) {
+    const node=nodes.get(id), wrapper=el('div','node-wrap'), card=el('button','flow-node '+node.kind);
+    card.type='button'; card.dataset.node=id; card.setAttribute('aria-pressed',id===selected);
+    const copy=el('span','');
+    copy.append(el('small','',isEntry(node)?'Entry agent':kinds[node.kind] || node.kind),el('strong','',node.name));
+    card.append(mark(node.kind),copy); card.onclick=()=>pick(id,true); wrapper.append(card);
+    if(node.kind==='agent') wrapper.append(agentModelPicker(node));
+    graph.append(wrapper); cards.set(id,wrapper);
+  }
+  function draw() {
+    drawing.replaceChildren();
+    const lanes={left:[],right:[]}, base=graph.getBoundingClientRect();
+    const box=id=>{
+      const r=cards.get(id).getBoundingClientRect();
+      return {x:r.left-base.left,y:r.top-base.top,w:r.width,h:r.height};
+    };
+    for(const {from,to,label} of edges) {
+      const a=box(from), b=box(to), ax=a.x+a.w/2, ay=a.y+a.h/2, by=b.y+b.h/2;
+      const start=order.indexOf(from), end=order.indexOf(to);
+      let d, tx, ty, caption;
+      if(end===start+1) {
+        d='M '+ax+' '+(a.y+a.h)+' V '+(b.y-2);
+        tx=ax+9; ty=(a.y+a.h+b.y)/2+4; caption=label;
+      } else {
+        const side=end>start?'left':'right', tracks=lanes[side];
+        const low=Math.min(start,end), high=Math.max(start,end);
+        let lane=tracks.findIndex(last=>last.every(([l,h])=>high<l || low>h));
+        if(lane<0) {lane=tracks.length;tracks.push([]);}
+        tracks[lane].push([low,high]);
+        const sign=side==='left'?-1:1, origin=side==='left'?a.x:a.x+a.w;
+        const gutter=Math.min(a.x,base.width-a.x-a.w);
+        const offset=Math.min(gutter-6,20+lane*13);
+        const x=origin+sign*offset;
+        const targetY=from===to?by+12:by;
+        d='M '+origin+' '+(from===to?ay-12:ay)+' H '+x+' V '+targetY+' H '+(origin+sign*2);
+        if(side==='right' && from!==to){tx=x-4;ty=(ay+by)/2;caption='Return';}
+      }
+      const wire=svg('path',{d,fill:'none',stroke:'#7283a7','stroke-width':1.6,'marker-end':'url(#flow-arrow)'},drawing);
+      svg('title',{},wire).textContent=nodes.get(from).name+' → '+nodes.get(to).name+' · '+label;
+      if(caption) svg('text',{x:tx,y:ty,class:'edge-text','text-anchor':caption==='Return'?'end':'start'},drawing).textContent=caption;
+    }
+  }
+  draw(); mapObserver=new ResizeObserver(draw); mapObserver.observe(graph);
 }
 function renderDetails() {
   const node=nodes.get(selected), identity=$('identity'), details=$('details');
@@ -177,11 +290,61 @@ function setWorkflow(id) {
     if(count){const token=el('span',kind);token.append(el('i'),document.createTextNode(count+' '+label.toLowerCase()+(count===1?'':'s')));$('legend').append(token);}
   }
   pick(nodes.has(flow.root)?flow.root:flow.nodes[0].id);
-  renderAgentOverview(flow, $('route-overview'));
+
 }
+function installPanes() {
+  const layout=document.querySelector('.layout'), nav=$('workflow-nav'), toggle=$('nav-toggle'), divider=$('inspector-divider');
+  const desktop=matchMedia('(min-width:980px)');
+  function read(key) { try {return localStorage.getItem('studio:'+key);} catch {return null;} }
+  function save(key,value) { try {localStorage.setItem('studio:'+key,value);} catch {} }
+  let preferred=Number(read('inspector-width')) || 0;
+  function resize(value) {
+    if (!desktop.matches) return;
+    const max=Math.floor(layout.clientWidth - nav.getBoundingClientRect().width - divider.offsetWidth - 320);
+    const width=Math.round(Math.min(max,Math.max(260,value || Math.min(410,Math.max(288,layout.clientWidth*.26)))));
+    layout.style.setProperty('--inspector-width',width+'px');
+    divider.setAttribute('aria-valuemin',260); divider.setAttribute('aria-valuemax',max);
+    divider.setAttribute('aria-valuenow',width); divider.setAttribute('aria-valuetext',width+' pixels');
+  }
+  function showNav(open) {
+    nav.hidden=!open;layout.classList.toggle('nav-closed',!open);
+    toggle.setAttribute('aria-expanded',open);
+    toggle.title=open?'Collapse navigation':'Expand navigation';toggle.setAttribute('aria-label',toggle.title);
+    resize(preferred);
+  }
+  toggle.append(icon('panel'));showNav(read('nav-closed')!=='yes');
+  toggle.onclick=()=>{showNav(nav.hidden);save('nav-closed',nav.hidden?'yes':'no');};
+  function setWidth(width) {resize(width);preferred=Number(divider.getAttribute('aria-valuenow'));}
+  divider.onpointerdown=event=>{
+    if(event.button!==0) return;
+    event.preventDefault();divider.focus();divider.setPointerCapture(event.pointerId);layout.classList.add('resizing');
+  };
+  divider.onpointermove=event=>{
+    if(divider.hasPointerCapture(event.pointerId)) setWidth(layout.getBoundingClientRect().right-event.clientX-divider.offsetWidth/2);
+  };
+  divider.onlostpointercapture=()=>{layout.classList.remove('resizing');save('inspector-width',preferred);};
+  divider.onkeydown=event=>{
+    const width=Number(divider.getAttribute('aria-valuenow'));
+    const targets={ArrowLeft:width+24, ArrowRight:width-24, Home:260, End:Number(divider.getAttribute('aria-valuemax'))};
+    if(!Object.hasOwn(targets,event.key)) return;
+    event.preventDefault();setWidth(targets[event.key]);save('inspector-width',preferred);
+  };
+  window.addEventListener('resize',()=>resize(preferred));
+}
+installPanes();
+document.querySelector('.surface').addEventListener('click', event => {
+  if (event.button === 0 && event.target.matches('.surface, #graph, .flow-lines, .flow-lines > g')) {
+    document.querySelector('.layout').classList.add('inspector-closed');
+  }
+});
 $('brandmark').append(icon('graph')); $('platform').append(icon('code'),document.createTextNode('OpenAI Agents SDK · Python')); $('searchmark').replaceWith(icon('search'));
 for(const w of workflows) $('workflow').append(new Option(w.label,w.id));
 $('workflow').onchange=e=>setWorkflow(e.target.value); $('search').oninput=renderInventory;
+if(window.AGENT_FLOW_LIVE) {
+  $('sync').hidden=false;
+  $('sync').onclick=syncWithPython;
+  $('model-catalog').hidden=false; $('refresh-models').onclick=refreshModels;
+}
 if(workflows.length) setWorkflow(workflows[0].id);
 else {
   $('map-title').textContent='No agent declarations found';
@@ -190,6 +353,6 @@ else {
   $('search').disabled=true;
 }
 </script>
-<script>restoreAgentSelection(workflows)</script>
+<script>restoreAgentSelection(workflows); if(window.AGENT_FLOW_LIVE) refreshModels();</script>
 </body>
 </html>

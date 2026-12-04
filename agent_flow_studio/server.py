@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from . import editing
 from .source import discover
+from .models import model_catalog
 
 
 def render_page(project, extra_workflows=None, token=None):
@@ -31,8 +32,19 @@ def render_page(project, extra_workflows=None, token=None):
     return page.replace("__AGENT_DATA__", data.replace("<", r"\u003c"))
 
 
-def serve(project, port=8765, extra_workflows=None):
+def source_location(project, relative, source_roots):
+    """Resolve a UI source path against a root explicitly registered by the launcher."""
+    if not isinstance(relative, str):
+        raise ValueError("Select a Python source file.")
+    for prefix, root in source_roots.items():
+        if relative.startswith(prefix + "/"):
+            return root, relative[len(prefix) + 1:]
+    return project, relative
+
+
+def serve(project, port=8765, extra_workflows=None, *, source_roots=None):
     token = secrets.token_urlsafe(32)
+    source_roots = source_roots or {}
 
     class Handler(BaseHTTPRequestHandler):
         def reply(self, status, content, mime="application/json"):
@@ -59,10 +71,18 @@ def serve(project, port=8765, extra_workflows=None):
             url = urlsplit(self.path)
             if url.path == "/":
                 self.reply(200, render_page(project, extra_workflows, token), "text/html")
+            elif url.path == "/api/models":
+                try:
+                    self.reply(200, model_catalog())
+                except ValueError as exc:
+                    self.reply(502, {"error": str(exc)})
             elif url.path == "/api/edit":
                 query = parse_qs(url.query)
                 try:
-                    info = editing.metadata(project, query["path"][0], int(query["line"][0]))
+                    path = query["path"][0]
+                    root, relative = source_location(project, path, source_roots)
+                    info = editing.metadata(root, relative, int(query["line"][0]))
+                    info["path"] = path
                     self.reply(200, info)
                 except (KeyError, IndexError, ValueError, OSError, SyntaxError) as exc:
                     self.reply(400, {"error": str(exc)})
@@ -87,7 +107,10 @@ def serve(project, port=8765, extra_workflows=None):
                 payload = json.loads(self.rfile.read(size))
                 if not isinstance(payload, dict):
                     raise ValueError("Expected an edit object.")
-                result = editing.change(project, payload, save=self.path == "/api/save")
+                path = payload["path"]
+                root, relative = source_location(project, path, source_roots)
+                result = editing.change(root, {**payload, "path": relative}, save=self.path == "/api/save")
+                result["path"] = path
                 self.reply(200, result)
             except editing.StaleRevision as exc:
                 self.reply(HTTPStatus.CONFLICT, {"error": str(exc)})
