@@ -1,0 +1,117 @@
+"""Local UI for inspecting and editing OpenAI Agents SDK source files."""
+
+import argparse
+import json
+import secrets
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.resources import files
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from . import editing
+from .source import discover
+
+
+def render_page(project, extra_workflows=None, token=None):
+    workflows = extra_workflows() if extra_workflows else []
+    covered = {
+        (node["source"]["path"], node["source"]["line"])
+        for flow in workflows for node in flow["nodes"] if node["kind"] == "agent"
+    }
+    workflows.extend(discover(project, covered))
+    assets = files("agent_flow_studio")
+    page = assets.joinpath("studio.html").read_text(encoding="utf-8")
+    client = assets.joinpath("editor.js").read_text(encoding="utf-8")
+    style = assets.joinpath("editor.css").read_text(encoding="utf-8")
+    page = page.replace("/*__EDITOR_STYLE__*/", style)
+    page = page.replace("/*__EDITOR_SCRIPT__*/", client)
+    page = page.replace("__LIVE_CONFIG__", json.dumps({"live": bool(token), "token": token}))
+    data = json.dumps({"project": project.name, "workflows": workflows}, ensure_ascii=False)
+    return page.replace("__AGENT_DATA__", data.replace("<", r"\u003c"))
+
+
+def serve(project, port=8765, extra_workflows=None):
+    token = secrets.token_urlsafe(32)
+
+    class Handler(BaseHTTPRequestHandler):
+        def reply(self, status, content, mime="application/json"):
+            body = (json.dumps(content) if mime == "application/json" else content).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", mime + "; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def local_request(self):
+            hosts = {f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"}
+            if self.headers.get("Host") not in hosts:
+                self.reply(403, {"error": "Open the local address printed in your terminal."})
+                return False
+            return True
+
+        def do_GET(self):
+            if not self.local_request():
+                return
+            url = urlsplit(self.path)
+            if url.path == "/":
+                self.reply(200, render_page(project, extra_workflows, token), "text/html")
+            elif url.path == "/api/edit":
+                query = parse_qs(url.query)
+                try:
+                    info = editing.metadata(project, query["path"][0], int(query["line"][0]))
+                    self.reply(200, info)
+                except (KeyError, IndexError, ValueError, OSError, SyntaxError) as exc:
+                    self.reply(400, {"error": str(exc)})
+            else:
+                self.reply(404, {"error": "Page not found"})
+
+        def do_POST(self):
+            if not self.local_request():
+                return
+            if self.path not in {"/api/preview", "/api/save"}:
+                self.reply(404, {"error": "Unknown operation"})
+                return
+            if not secrets.compare_digest(self.headers.get("X-Agent-Flow-Token", ""), token):
+                self.reply(403, {"error": "Reload this local workspace to edit."})
+                return
+            try:
+                size = int(self.headers.get("Content-Length", 0))
+                if size < 1 or size > 200_000:
+                    raise ValueError("The edit is empty or too large.")
+                if self.headers.get_content_type() != "application/json":
+                    raise ValueError("Expected JSON.")
+                payload = json.loads(self.rfile.read(size))
+                if not isinstance(payload, dict):
+                    raise ValueError("Expected an edit object.")
+                result = editing.change(project, payload, save=self.path == "/api/save")
+                self.reply(200, result)
+            except editing.StaleRevision as exc:
+                self.reply(HTTPStatus.CONFLICT, {"error": str(exc)})
+            except (KeyError, TypeError, ValueError, OSError, SyntaxError) as exc:
+                self.reply(400, {"error": str(exc)})
+
+    with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
+        print(f"Agent Flow Studio · http://127.0.0.1:{server.server_port}/ · {project}", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("project", type=Path, nargs="?", default=Path.cwd())
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--export", type=Path, help="Save a read-only interactive HTML snapshot")
+    args = parser.parse_args()
+    project = args.project.resolve()
+    if not project.is_dir():
+        parser.error(f"No such directory: {project}")
+    if args.export:
+        args.export.write_text(render_page(project), encoding="utf-8")
+    else:
+        serve(project, args.port)

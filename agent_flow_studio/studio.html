@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent Flow Studio</title>
+<style>
+:root{color-scheme:light;--ink:#192132;--muted:#58657a;--line:#dce2eb;--blue:#344ade;--paper:white;font:14px/1.48 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ink);background:#f4f6fa}
+*{box-sizing:border-box} body{margin:0} button,input,select{font:inherit;color:inherit} button{cursor:pointer} button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #5969f1;outline-offset:3px} h1,h2,h3,p{margin:0} h2{font-size:19px;letter-spacing:-.045em} h3{font-size:13px}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;height:66px;border-bottom:1px solid var(--line);padding:0 25px;background:#fff}
+.brand,.identity,.source-tag,.kind-tag,.legend,.title-row,.item,.file-line{display:flex;align-items:center;gap:9px}.brand{gap:13px}.brand h1{font-size:20px;letter-spacing:-.065em}.brand-icon{background:#3648d9;color:#fff;border-radius:10px;width:35px;height:35px;display:grid;place-items:center;box-shadow:inset 0 0 0 1px #ffffff46}.source-tag{font-size:12px;color:var(--muted)}
+svg{width:18px;height:18px;display:inline-block;flex-shrink:0}.brand-icon svg{width:22px;height:22px}
+.layout{display:grid;grid-template-columns:clamp(210px,18vw,278px) minmax(360px,1fr) clamp(288px,26vw,410px);min-height:calc(100vh - 66px);align-items:stretch}
+.sidebar{background:#f4f6fa;border-right:1px solid var(--line);padding:23px 14px}.workflow-label,.group-heading,.panel-label{color:var(--muted);font-weight:650;font-size:11px;letter-spacing:.065em;text-transform:uppercase}.workflow-label{display:block;margin:0 8px 8px}.workflow-picker{width:100%;font-weight:600;font-size:13px;line-height:1.45;padding:9px 5px 9px 10px;border:1px solid #ccd3df;border-radius:9px;background:#fff}
+.search{position:relative;display:flex;align-items:center;margin:22px 0 20px}.search svg{position:absolute;left:10px;color:var(--muted);width:15px}.search input{width:100%;padding:8px 8px 8px 32px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:13px}.group-heading{display:flex;justify-content:space-between;align-items:center;margin:20px 9px 7px}.group-heading span{letter-spacing:0}.item{border:1px solid transparent;border-radius:8px;background:transparent;text-align:left;width:100%;padding:6px 8px;font-size:13px;font-weight:550;overflow-wrap:anywhere}.item:hover,.detail-link:hover{background:#e8edf7}.item[aria-current=true]{background:#e7eaff;color:#2439b7;border-color:#d3d9ff}
+.mark{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:7px;flex:none;background:var(--tint);color:var(--tone)}.mark svg{width:16px;height:16px}.agent{--tone:#4654c6;--tint:#eceeff}.tool{--tone:#157256;--tint:#dff6ed}.guardrail{--tone:#a35015;--tint:#fff0da}
+.map{background:#f9fafc;min-width:0}.map-top{padding:24px clamp(16px,2vw,32px) 19px;background:#fff;border-bottom:1px solid var(--line)}.title-row{justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px}.count{font-size:12px;color:var(--muted)}.legend{font-size:12px;color:var(--muted);gap:16px;flex-wrap:wrap;margin-top:10px}.legend span{display:flex;gap:6px;align-items:center}.legend i{width:7px;height:7px;border-radius:50%;background:var(--tone)}
+.surface{padding:38px clamp(12px,2vw,34px);background-image:radial-gradient(#d0d7e5 .85px,transparent .85px);background-size:17px 17px;min-height:calc(100% - 102px);display:flex;align-items:flex-start}.connections{width:100%;display:grid;grid-template-columns:minmax(105px,1fr) 34px minmax(140px,1.18fr);align-items:center;margin:auto 0}
+.focus-card,.neighbor{background:white;border:1px solid #d8dee8;border-radius:12px;box-shadow:0 2px 5px #2433490c;text-align:left;width:100%;min-width:0;overflow-wrap:anywhere}.focus-card{border:2px solid var(--tone);padding:15px 13px;box-shadow:0 0 0 4px var(--tint),0 4px 16px #41496e10}.focus-card .mark{width:32px;height:32px}.node-name{font-size:14px;font-weight:650;letter-spacing:-.025em;line-height:1.3}.focus-card .node-name{font-size:17px;display:block;margin-top:12px}.kind-label{display:block;font-size:11px;color:var(--muted);margin-top:3px}.branches{grid-column:3}.branch{position:relative;padding:6px 0}.branch::before,.branch::after{content:"";position:absolute;pointer-events:none}.branch::before{width:16px;left:-16px;top:50%;border-bottom:1.5px solid #a5b0c8}.branch::after{left:-16px;height:100%;top:0;border-left:1.5px solid #a5b0c8}.branch:first-child::after{top:50%;height:50%}.branch:last-child::after{height:50%}.branch:only-child::after{display:none}.trunk{border-top:1.5px solid #a5b0c8;width:19px}.neighbor{display:flex;align-items:center;gap:9px;padding:11px;transition:border-color .12s,box-shadow .12s}.neighbor:hover{border-color:var(--tone);box-shadow:0 3px 12px #344a6b18}.neighbor-copy{min-width:0}.relation{display:block;font-size:11px;line-height:1.4;color:var(--muted)}.neighbor .node-name{display:block;margin-top:2px}.alone{display:block;max-width:280px}
+.inspector{background:white;border-left:1px solid var(--line);min-width:0}.inspector-top{border-bottom:1px solid var(--line);padding:24px 20px 19px}.identity{align-items:flex-start;margin:13px 0 0}.identity h2{font-size:21px;overflow-wrap:anywhere;line-height:1.22}.kind-tag{font-size:12px;color:var(--muted);margin-top:4px}.inspector-body{padding:0 20px 30px}.detail{padding:16px 0;border-bottom:1px solid #e7eaf0}.detail h3{margin:0 0 7px}.detail p{font-size:13px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}.metadata{display:grid;grid-template-columns:auto 1fr;gap:6px 9px;font-size:12px}.metadata dt{color:var(--muted)}.metadata dd{margin:0;overflow-wrap:anywhere}.detail-link{width:100%;border:0;background:transparent;border-radius:5px;color:#3547ad;display:block;text-align:left;padding:4px 0;font-size:12px;overflow-wrap:anywhere}
+summary{cursor:pointer;font-weight:650;font-size:13px}.file-line{font:11px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere;color:var(--muted);margin-top:8px}.file-line svg{width:14px;height:14px}.code{background:#182238;color:#edf2ff;border-radius:8px;padding:12px;font:11.5px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;overflow:auto;max-height:470px;tab-size:4}.empty{padding:8px;color:var(--muted);font-size:13px}
+@media(min-width:980px){.layout{height:calc(100vh - 66px);min-height:500px}.sidebar,.inspector,.map{overflow:auto}.map{display:flex;flex-direction:column}.surface{flex:1}}
+@media(max-width:979px){.layout{grid-template-columns:205px minmax(0,1fr)}.sidebar{grid-row:1/3}.inspector{grid-column:2;border-left:0;border-top:1px solid var(--line)}.surface{min-height:220px}.inspector-body{max-width:800px}.map-top{padding-top:18px}}
+@media(max-width:630px){header{height:55px;padding:0 14px}.source-tag{display:none}.layout{display:block}.sidebar{border-right:0;border-bottom:1px solid var(--line);padding:12px 14px}.workflow-label{margin-left:0}.search{margin:12px 0 8px}#inventory{max-height:158px;overflow:auto}.group-heading{margin:10px 4px 3px}.item{display:inline-flex;width:auto;max-width:100%;margin:2px;padding:4px 6px}.surface{padding:24px 13px}.map-top,.inspector-top{padding:16px}.inspector-body{padding:0 16px 20px}.connections{grid-template-columns:minmax(90px,1fr) 24px minmax(125px,1.2fr)}.trunk{width:9px}.focus-card,.neighbor{padding:9px}.neighbor{gap:5px}.neighbor .node-name{font-size:13px}}
+.reference,.issue{--tone:#705748;--tint:#f1eae5}
+@media(min-width:980px){.surface{min-height:380px}}
+/*__EDITOR_STYLE__*/
+</style>
+</head>
+<body>
+<header><div class="brand"><span class="brand-icon" id="brandmark"></span><h1>Agent Flow Studio</h1></div><span class="source-tag" id="platform"></span></header>
+<main class="layout">
+<nav class="sidebar" aria-label="Workflow explorer">
+<label class="workflow-label" for="workflow">Workflow</label><select class="workflow-picker" id="workflow"></select>
+<label class="search"><span id="searchmark"></span><input type="search" id="search" placeholder="Find a component" aria-label="Find a component"></label>
+<div id="inventory"></div>
+</nav>
+<section class="map" aria-labelledby="map-title"><div class="map-top"><div class="title-row"><h2 id="map-title">Relationship map</h2><span class="count" id="count"></span></div><div class="legend" id="legend"></div></div><div id="route-overview"></div><div class="surface"><div class="connections" id="graph"></div></div></section>
+<aside class="inspector" aria-label="Component inspector"><div class="inspector-top"><span class="panel-label">Inspector</span><div class="identity" id="identity"></div></div><div class="inspector-body" id="details"></div></aside>
+</main>
+<script>
+const studioConfig = __LIVE_CONFIG__;
+window.AGENT_FLOW_LIVE = studioConfig.live;
+window.AGENT_FLOW_TOKEN = studioConfig.token;
+</script>
+<script>/*__EDITOR_SCRIPT__*/</script>
+<script type="application/json" id="agent-data">__AGENT_DATA__</script>
+<script>
+'use strict';
+const workflows = JSON.parse(document.getElementById('agent-data').textContent).workflows;
+const $ = id => document.getElementById(id);
+function el(tag, cls, value) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (value != null) e.textContent = value;
+  return e;
+}
+const paths = {
+  agent:'M7 6h10a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3Zm5-4v4M8 12h1m6 0h1m-7 4h6',
+  tool:'m14 6 4 4 3-3a6 6 0 0 1-8 8l-5 5a2 2 0 0 1-3-3l5-5a6 6 0 0 1 8-8Z',
+  guardrail:'m12 3 8 3v6c0 4-4 8-8 10-4-2-8-6-8-10V6Zm-4 9 3 3 5-6',
+  graph:'M4 5h6v6H4zM14 14h6v6h-6zM7 11v6h7m-4-9h7v6',
+  search:'M17 17l5 5M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z',
+  code:'m8 7-5 5 5 5m8-10 5 5-5 5m-3-14-3 18'
+};
+function icon(name) {
+  const ns='http://www.w3.org/2000/svg';
+  const svg=document.createElementNS(ns,'svg'), path=document.createElementNS(ns,'path');
+  for (const [k,v] of Object.entries({viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.7','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'})) svg.setAttribute(k,v);
+  path.setAttribute('d',paths[name] || paths.code); svg.append(path); return svg;
+}
+function mark(kind) { const span=el('span','mark '+kind); span.append(icon(kind)); return span; }
+const kinds={agent:'Agent',tool:'Tool',guardrail:'Guardrail',reference:'Reference',issue:'Issue'};
+function isEntry(node) { return node.kind==='agent' && node.id===flow.root && flow.has_entry!==false; }
+const terms={
+  handoff:['Hands off to','Receives handoff from'],
+  agent_as_tool:['Calls agent as tool','Called as a tool by'],
+  tool:['Calls tool','Called by'],
+  input_guardrail:['Checks input with','Checks input for'],
+  output_guardrail:['Checks output with','Checks output for'],
+  evaluates:['Uses evaluator','Evaluates for']
+};
+let flow, selected, nodes;
+function connections(id) {
+  return flow.edges.filter(edge=>edge.from===id || edge.to===id).map(edge=>{
+    const outbound=edge.from===id;
+    return {node:nodes.get(outbound?edge.to:edge.from),label:terms[edge.kind]?.[outbound?0:1] || (outbound?edge.label:'Incoming · '+edge.label),edge};
+  }).filter(link=>link.node);
+}
+function pick(id,focusHeading=false) {
+  selected=id; renderInventory(); renderGraph(); renderDetails();
+  if (focusHeading) {
+    const heading=document.querySelector('.identity h2');
+    heading.focus({preventScroll:true});
+    if (window.matchMedia('(max-width:979px)').matches) heading.scrollIntoView({block:'start'});
+  }
+}
+function renderInventory() {
+  const container=$('inventory'), query=$('search').value.trim().toLowerCase();
+  container.replaceChildren();
+  const groups=[...new Set([...Object.keys(kinds),...flow.nodes.map(node=>node.kind)])];
+  for(const kind of groups){
+    const entries=flow.nodes.filter(node=>node.kind===kind && node.name.toLowerCase().includes(query));
+    if(!entries.length) continue;
+    const group=el('div'), heading=el('h3','group-heading',(kinds[kind] || kind)+'s');
+    heading.append(el('span','',String(entries.length))); group.append(heading);
+    for(const node of entries){
+      const button=el('button','item'); button.type='button';
+      button.append(mark(node.kind),el('span','',node.name));
+      button.setAttribute('aria-current',String(node.id===selected));
+      button.onclick=()=>pick(node.id,true); group.append(button);
+    }
+    container.append(group);
+  }
+  if(!container.children.length) container.append(el('p','empty','No matching components.'));
+}
+function renderGraph() {
+  const graph=$('graph'), node=nodes.get(selected), links=connections(selected);
+  graph.replaceChildren(); graph.classList.toggle('alone',!links.length);
+  const focus=el('div','focus-card '+node.kind);
+  focus.append(mark(node.kind),el('strong','node-name',node.name),el('span','kind-label',isEntry(node)?'Entry agent':kinds[node.kind] || node.kind));
+  graph.append(focus);
+  if(!links.length) return;
+  const branches=el('div','branches');
+  for(const link of links) {
+    const {node:target,label}=link;
+    const row=el('div','branch'), button=el('button','neighbor '+target.kind), copy=el('span','neighbor-copy');
+    copy.append(el('span','relation',label),el('span','node-name',target.name));
+    button.append(mark(target.kind),copy); button.onclick=()=>pick(target.id,true); row.append(button); branches.append(row);
+  }
+  graph.append(el('div','trunk'),branches);
+}
+function renderDetails() {
+  const node=nodes.get(selected), identity=$('identity'), details=$('details');
+  identity.replaceChildren(); details.replaceChildren();
+  const label=el('div'), heading=el('h2','',node.name);
+  heading.tabIndex=-1;
+  label.append(heading,el('div','kind-tag',(kinds[node.kind] || node.kind)+(isEntry(node)?' · Workflow entry':'')));
+  identity.append(mark(node.kind),label);
+  renderAgentEditor(node, flow, details);
+  function section(title) { const block=el('section','detail'); block.append(el('h3','',title)); details.append(block); return block; }
+  function paragraph(title,value) { if(value) section(title).append(el('p','',value)); }
+  paragraph('Handoff description',node.handoff_description);
+  if(node.description!==node.handoff_description && node.description!==node.instructions) paragraph('Description',node.description);
+  paragraph('Instructions',node.instructions);
+  const config=[];
+  if(node.model) config.push(['Model',node.model]);
+  if(typeof node.blocking==='boolean') config.push(['Execution',node.blocking?'Blocking · checks before the agent starts':'Parallel · checks while the agent starts']);
+  if(config.length){const dl=el('dl','metadata');for(const [key,value] of config) dl.append(el('dt','',key),el('dd','',value));section('Configuration').append(dl);}
+  const links=connections(node.id);
+  if(links.length){
+    const block=section('Connections');
+    for(const {node:other,label,edge} of links){
+      const b=el('button','detail-link',label+' · '+other.name);
+      b.onclick=()=>pick(other.id,true);
+      block.append(b);
+      if(edge.kind==='agent_as_tool' && edge.description) block.append(el('p','',edge.description));
+      if(edge.on_handoff) block.append(el('p','','On handoff · '+edge.on_handoff));
+    }
+  }
+  for(const [title,src] of [['Python source',node.source],['Guardrail registration',node.registration_source]]){
+    if(!src) continue;
+    const block=el('section','detail'), disclosure=el('details'), file=el('div','file-line');
+    file.append(icon('code'),el('span','',src.path+(src.line?':'+src.line:'')));
+    disclosure.append(el('summary','',title),file,el('pre','code',src.code));
+    block.append(disclosure);details.append(block);
+  }
+  const inspector=document.querySelector('.inspector');
+  if(inspector.scrollTop) inspector.scrollTop=0;
+}
+function setWorkflow(id) {
+  flow=workflows.find(w=>w.id===id); nodes=new Map(flow.nodes.map(n=>[n.id,n]));
+  $('search').value=''; $('count').textContent=flow.nodes.length+' components';
+  $('legend').replaceChildren();
+  for(const [kind,label] of Object.entries(kinds)) {
+    const count=flow.nodes.filter(n=>n.kind===kind).length;
+    if(count){const token=el('span',kind);token.append(el('i'),document.createTextNode(count+' '+label.toLowerCase()+(count===1?'':'s')));$('legend').append(token);}
+  }
+  pick(nodes.has(flow.root)?flow.root:flow.nodes[0].id);
+  renderAgentOverview(flow, $('route-overview'));
+}
+$('brandmark').append(icon('graph')); $('platform').append(icon('code'),document.createTextNode('OpenAI Agents SDK · Python')); $('searchmark').replaceWith(icon('search'));
+for(const w of workflows) $('workflow').append(new Option(w.label,w.id));
+$('workflow').onchange=e=>setWorkflow(e.target.value); $('search').oninput=renderInventory;
+if(workflows.length) setWorkflow(workflows[0].id);
+else {
+  $('map-title').textContent='No agent declarations found';
+  $('graph').append(el('p','empty','Open a project containing OpenAI Agents SDK Agent declarations.'));
+  $('workflow').disabled=true;
+  $('search').disabled=true;
+}
+</script>
+<script>restoreAgentSelection(workflows)</script>
+</body>
+</html>

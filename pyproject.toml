@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-flow-studio"
+version = "0.1.0"
+description = "Explore and edit OpenAI Agents SDK workflows from local Python source."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = []
+
+[project.scripts]
+agent-flow-studio = "agent_flow_studio.server:main"
+
+[tool.setuptools]
+packages = ["agent_flow_studio"]
+
+[tool.setuptools.package-data]
+agent_flow_studio = ["*.html", "*.js", "*.css"]

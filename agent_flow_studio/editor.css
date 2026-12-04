@@ -1,0 +1,39 @@
+.routes-panel {
+  padding: 12px clamp(16px, 2vw, 32px);
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+}
+.routes-panel h3, .edit-preview h4 { margin: 0 0 7px; font-size: 13px; }
+.route-rows { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.route-pair { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; }
+.route-endpoint {
+  border: 1px solid #d7dcf2; border-radius: 6px; background: #f6f7ff;
+  color: #3443a4; font-size: 12px; padding: 3px 7px; overflow-wrap: anywhere;
+}
+.route-endpoint:hover { background: #e8ebff; }
+.route-arrow { color: #515e78; }
+.route-note, .edit-status, .edit-saved { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.configure-agent { border-bottom: 1px solid var(--line); padding: 14px 0; }
+.configure-agent > summary { color: #3044bd; }
+.configure-agent > p, .edit-saved { margin-top: 8px; }
+.agent-form { display: grid; gap: 13px; margin-top: 14px; min-width: 0; }
+.edit-field, .edit-routes legend { font-size: 13px; font-weight: 600; }
+.edit-field { display: grid; gap: 5px; }
+.edit-field input, .edit-field textarea {
+  display: block; width: 100%; padding: 7px 9px; font-size: 13px;
+  font-family: inherit; font-weight: 400; line-height: 1.5; color: var(--ink);
+  border: 1px solid #aeb8c9; border-radius: 6px; background: white;
+}
+.edit-field textarea { resize: vertical; }
+.edit-field textarea:focus-visible { outline: 3px solid #5969f1; outline-offset: 2px; }
+.edit-routes { margin: 0; padding: 0; border: 0; }
+.edit-routes legend { margin-bottom: 5px; }
+.edit-choice { display: flex; align-items: baseline; gap: 7px; overflow-wrap: anywhere; font-size: 13px; }
+.edit-choice input { accent-color: var(--blue); }
+.edit-button { justify-self: start; color: #2c3cb0; border: 1px solid #b8c2ed; border-radius: 7px; background: #f5f6ff; padding: 7px 11px; font-size: 13px; font-weight: 650; }
+.edit-button.primary { background: #354ade; color: white; border-color: #354ade; }
+.edit-button:disabled { opacity: .5; cursor: default; }
+.edit-status:empty { display: none; }
+.edit-code { margin: 6px 0 12px; background: #182238; color: #edf2ff; border-radius: 6px; padding: 10px; font: 12px/1.5 ui-monospace, monospace; overflow: auto; max-height: 280px; }
+.edit-preview { min-width: 0; }
+.edit-preview h4, .edit-saved { overflow-wrap: anywhere; }
