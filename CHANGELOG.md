@@ -5,7 +5,7 @@
 - The workflow canvas displays agents, tools, and guardrails together. Directed connections show handoffs, including return paths in cyclic workflows.
 - **Sync with Python** discovers source changes or previews and applies a pending visual edit. Source scanning follows handoffs added with `.append()` and `.extend()`.
 - Agent cards show the configured model. The model picker fetches OpenAI’s public catalog or a configured project’s available models, with OpenAI descriptions where available. Selecting a model saves it directly to the agent’s Python declaration and reloads the diagram. Other pending edits stay separate.
-- The navigation can collapse and the inspector can resize. The browser remembers both settings. A left-click on empty canvas space closes the inspector and selecting a component reopens it.
+- The navigation can collapse, and both navigation and inspector widths can be adjusted by dragging their dividers or using arrow keys. The browser remembers both settings. A left-click on empty canvas space closes the inspector and selecting a component reopens it.
 
 ## Initial version
 

@@ -27,7 +27,7 @@ To open your own project, replace `examples/support` with its directory. Use `--
 
 Each agent card shows its Python model. Choosing a model in the dropdown saves that field immediately to the agent’s Python declaration. Instruction and handoff edits keep their separate preview and save step. **SDK default** lets the SDK choose the model. Studio loads OpenAI’s public model index on opening, or your project’s model list when the server has `OPENAI_API_KEY`. **Refresh models** fetches the list again. The catalog includes specialized models whose supported endpoints and tools vary. [OpenAI model catalog](https://developers.openai.com/api/docs/models/all) · [Models API](https://developers.openai.com/api/reference/resources/models/methods/list)
 
-The panel button beside the Studio title collapses or expands navigation. On desktop, drag the divider on the inspector’s left edge to adjust its width. Keyboard users can focus the divider and use the arrow keys. Studio remembers both settings in this browser. Click empty canvas space to close the inspector. Select a component to reopen it.
+The panel button beside the Studio title collapses or expands navigation. Drag the right edge of the navigation to give long agent names more room. On desktop, drag the inspector’s left edge to adjust its width independently. Keyboard users can focus the divider and use the arrow keys. Studio remembers both settings in this browser. Click empty canvas space to close the inspector. Select a component to reopen it.
 
 ## Source support
 
