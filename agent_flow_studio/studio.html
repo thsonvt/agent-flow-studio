@@ -72,7 +72,17 @@ summary{cursor:pointer;font-weight:650;font-size:13px}.file-line{font:11px/1.5 u
 <div id="inventory"></div>
 </nav>
 <div class="pane-divider" id="nav-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Navigation width" aria-controls="workflow-nav" title="Drag to resize navigation, or use the arrow keys"></div>
-<section class="map" aria-labelledby="map-title"><div class="map-top"><div class="title-row"><h2 id="map-title">Relationship map</h2><div class="map-actions"><span class="count" id="count"></span><button id="sync" class="sync-button" type="button" hidden>Sync with Python</button></div></div><div class="legend" id="legend"></div><div id="model-catalog" hidden><span id="model-catalog-status" role="status"></span> <button id="refresh-models" type="button">Refresh models</button></div><p id="sync-status" class="sync-status" role="status"></p></div><div class="surface"><div class="connections" id="graph"></div></div></section>
+<section class="map" aria-labelledby="map-title"><div class="map-top"><div class="title-row"><h2 id="map-title">Relationship map</h2><div class="map-actions"><span class="count" id="count"></span><button id="sync" class="sync-button" type="button" hidden>Sync with Python</button></div></div><div class="legend" id="legend"></div><div id="model-catalog" hidden><span id="model-catalog-status" role="status"></span> <button id="refresh-models" type="button">Refresh models</button></div><p id="sync-status" class="sync-status" role="status"></p>
+<details id="run-trace"><summary>Run trace <span id="trace-summary"></span></summary>
+<div class="trace-controls">
+<button id="import-trace" class="sync-button" type="button">Import trace JSON</button>
+<input id="trace-file" type="file" accept=".json,application/json" hidden>
+<form id="trace-fetch" hidden><input id="trace-id" aria-label="Langfuse trace ID" placeholder="Langfuse trace ID" required maxlength="128"><button class="sync-button" type="submit">Load trace</button></form>
+<button id="clear-trace" class="trace-link" type="button" hidden>Clear trace</button>
+</div>
+<p id="trace-status" role="status"></p>
+<ol id="trace-steps" aria-label="Observed steps in start order" hidden></ol>
+</details></div><div class="surface"><div class="connections" id="graph"></div></div></section>
 <div class="pane-divider" id="inspector-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Inspector width" aria-controls="component-inspector" title="Drag to resize the inspector, or use the arrow keys"></div>
 <aside id="component-inspector" class="inspector" aria-label="Component inspector"><div class="inspector-top"><span class="panel-label">Inspector</span><div class="identity" id="identity"></div></div><div class="inspector-body" id="details"></div></aside>
 </main>
@@ -82,6 +92,8 @@ window.AGENT_FLOW_LIVE = studioConfig.live;
 window.AGENT_FLOW_TOKEN = studioConfig.token;
 </script>
 <script>/*__EDITOR_SCRIPT__*/</script>
+<script>/*__TRACE_SCRIPT__*/</script>
+<script>/*__TRACE_VIEW_SCRIPT__*/</script>
 <script type="application/json" id="agent-data">__AGENT_DATA__</script>
 <script>
 'use strict';
@@ -189,7 +201,7 @@ function flowLayout(workflow) {
     const blocking=edge.kind==='input_guardrail' && guard.blocking===true;
     const from=blocking?edge.to:edge.from, to=blocking?edge.from:edge.to;
     const label=blocking?'Checks input before':edge.kind==='input_guardrail' && guard.blocking===false?'Checks in parallel':(terms[edge.kind]?.[0] || edge.label);
-    edges.push({from,to,label,kind:edge.kind});
+    edges.push({from,to,label,kind:edge.kind,sourceEdge:edge});
     if(reaches(to,from)) continue;
     forward.get(from).push(to);
     incoming.set(to,incoming.get(to)+1);
@@ -248,6 +260,7 @@ function renderGraph() {
     const qualifier=definitionQualifier(node);
     if(qualifier) copy.append(el('span','builder-name',qualifier));
     for(const edge of edges.filter(edge=>edge.to===id)) wrapper.append(edgeCaption(edge));
+    decorateTraceNode(id,copy);
     card.append(mark(node.kind),copy); card.onclick=()=>pick(id,true); wrapper.append(card);
     if(node.kind==='agent') wrapper.append(agentModelPicker(node));
     graph.append(wrapper); cards.set(id,wrapper);
@@ -259,7 +272,7 @@ function renderGraph() {
       const r=cards.get(id).getBoundingClientRect();
       return {x:r.left-base.left,y:r.top-base.top,w:r.width,h:r.height};
     };
-    for(const {from,to,label} of edges) {
+    for(const {from,to,label,sourceEdge} of edges) {
       const a=box(from), b=box(to), ax=a.x+a.w/2, ay=a.y+a.h/2, by=b.y+b.h/2;
       const start=order.indexOf(from), end=order.indexOf(to);
       let d;
@@ -279,7 +292,10 @@ function renderGraph() {
         d='M '+origin+' '+(from===to?ay-12:ay)+' H '+x+' V '+targetY+' H '+(origin+sign*2);
       }
       const wire=svg('path',{d,fill:'none',stroke:'#7283a7','stroke-width':1.6,'marker-end':'url(#flow-arrow)'},drawing);
-      svg('title',{},wire).textContent=nodes.get(from).name+' → '+nodes.get(to).name+' · '+label;
+      const observed=traceEdges.has(sourceEdge);
+      if(observed) wire.classList.add('observed-edge');
+      if(observed && currentTraceStep?.edge===sourceEdge) wire.classList.add('current-edge');
+      svg('title',{},wire).textContent=nodes.get(from).name+' → '+nodes.get(to).name+' · '+label+(observed?' · Observed in run':'');
     }
   }
   draw(); mapObserver=new ResizeObserver(draw); mapObserver.observe(graph);
@@ -292,6 +308,7 @@ function renderDetails() {
   label.append(heading,el('div','kind-tag',(kinds[node.kind] || node.kind)+(isEntry(node)?' · Workflow entry':'')));
   if(node.builder) label.append(el('span','builder-name',node.builder));
   identity.append(mark(node.kind),label);
+  renderTraceInspector(node.id);
   renderAgentEditor(node, flow, details);
   function section(title) { const block=el('section','detail'); block.append(el('h3','',title)); details.append(block); return block; }
   function paragraph(title,value) { if(value) section(title).append(el('p','',value)); }
@@ -325,6 +342,7 @@ function renderDetails() {
   if(inspector.scrollTop) inspector.scrollTop=0;
 }
 function setWorkflow(id,variantName) {
+  resetRunTrace();
   const overview=workflows.find(w=>w.id===id), variants=overview.variants || [];
   const variant=variantName==='' ? null : variants.find(v=>v.name===variantName) || variants[0];
   const select=$('run-variant');
@@ -414,6 +432,7 @@ function installPanes() {
   window.addEventListener('resize',resize);
 }
 installPanes();
+installRunTrace();
 document.querySelector('.surface').addEventListener('click', event => {
   if (event.button === 0 && event.target.matches('.surface, #graph, .flow-lines, .flow-lines > g')) {
     document.querySelector('.layout').classList.add('inspector-closed');

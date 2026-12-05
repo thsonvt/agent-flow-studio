@@ -24,3 +24,34 @@
 .edit-code { margin: 6px 0 12px; background: #182238; color: #edf2ff; border-radius: 6px; padding: 10px; font: 12px/1.5 ui-monospace, monospace; overflow: auto; max-height: 280px; }
 .edit-preview { min-width: 0; }
 .edit-preview h4, .edit-saved { overflow-wrap: anywhere; }
+
+#run-trace { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.map:has(#graph:empty, #graph > .empty) #run-trace { display: none; }
+#run-trace summary { width: fit-content; max-width: 100%; overflow-wrap: anywhere; }
+#trace-summary { margin-left: 5px; font-size: 12px; font-weight: normal; color: var(--muted); }
+.trace-controls, #trace-fetch:not([hidden]) { display: flex; align-items: center; gap: 8px; }
+#trace-fetch { max-width: 100%; }
+#trace-fetch button { flex: none; }
+.trace-controls { flex-wrap: wrap; margin: 10px 0 4px; }
+#trace-id { min-width: 0; width: 160px; border: 1px solid #b9c4d4; border-radius: 6px; font-size: 12px; padding: 6px 8px; }
+.trace-link { background: transparent; border: 0; color: #3044bd; font-size: 12px; text-decoration: underline; }
+#trace-status { font-size: 12px; color: var(--muted); margin-top: 6px; }
+#trace-status:empty { display: none; }
+#trace-steps, .trace-related { overflow: auto; max-height: 200px; list-style: none; padding: 0; margin: 7px 0 0; }
+#trace-steps { background: #f7f9fc; border: 1px solid var(--line); border-radius: 7px; }
+#trace-steps li + li, .trace-related li + li { border-top: 1px solid var(--line); }
+.trace-step { width: 100%; border: 0; background: transparent; text-align: left; display: flex; align-items: baseline; gap: 8px; padding: 6px 9px; color: var(--ink); }
+button.trace-step:hover, .trace-step[aria-current] { background: #e3f2ee; }
+.trace-step:focus-visible { outline-offset: -3px; }
+.trace-number { min-width: 2ch; color: #377064; font: 12px ui-monospace, monospace; }
+.trace-step strong, .trace-step small, .trace-related small { display: block; overflow-wrap: anywhere; }
+.trace-step strong { font-size: 13px; }
+.trace-step small, .trace-related small { font-size: 11px; color: var(--muted); }
+.trace-step .trace-reason, .trace-problem .trace-number { color: #8a4812; }
+.trace-node-count { display: inline-block; margin-top: 4px; padding: 1px 5px; border-radius: 4px; background: #dcf5ee; color: #19594a; font-size: 11px; font-weight: 650; }
+.flow-node:has(.trace-node-count) { border-left: 3px solid #16836b; }
+.trace-node-count.current-step { color: white; background: #146953; }
+.flow-node:has(.current-step) { outline: 2px solid #146953; outline-offset: 1px; }
+.flow-lines .observed-edge { stroke: #16836b; stroke-width: 3px; }
+.flow-lines .current-edge { stroke: #146953; stroke-width: 4px; }
+.trace-related li { padding: 5px 0; overflow-wrap: anywhere; font-size: 13px; }

@@ -1,4 +1,5 @@
-from typing import Any, TypedDict, Optional
+from typing import Any, Optional
+from typing_extensions import TypedDict
 from agents import function_tool, RunContextWrapper
 import re
 from typing import Dict

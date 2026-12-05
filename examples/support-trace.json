@@ -1,0 +1,105 @@
+{
+  "id": "trace_9195867ab23d48108a005b6999e3d8c2",
+  "name": "Order lookup · scripted model",
+  "observations": [
+    {
+      "id": "span_0a61e55323de4812b2d7f0ec",
+      "parentObservationId": "span_9761f5f312a847fd93b80140",
+      "type": "GENERATION",
+      "name": "Model call",
+      "startTime": "2026-12-05T14:07:22.114605+00:00",
+      "endTime": "2026-12-05T14:07:22.114656+00:00",
+      "level": "DEFAULT"
+    },
+    {
+      "id": "span_1a5143759c2143daa5d53c28",
+      "parentObservationId": "span_9761f5f312a847fd93b80140",
+      "type": "TOOL",
+      "name": "handoff to OrdersAgent",
+      "startTime": "2026-12-05T14:07:22.115194+00:00",
+      "endTime": "2026-12-05T14:07:22.115309+00:00",
+      "level": "DEFAULT"
+    },
+    {
+      "id": "span_9761f5f312a847fd93b80140",
+      "parentObservationId": "span_85a7b84d1cac4a11a0da9773",
+      "type": "SPAN",
+      "name": "Turn 1",
+      "startTime": "2026-12-05T14:07:22.114020+00:00",
+      "endTime": "2026-12-05T14:07:22.115348+00:00",
+      "level": "DEFAULT"
+    },
+    {
+      "id": "span_85a7b84d1cac4a11a0da9773",
+      "parentObservationId": "span_b546bb7b158546e08f846143",
+      "type": "AGENT",
+      "name": "CentralSupport",
+      "startTime": "2026-12-05T14:07:22.113991+00:00",
+      "endTime": "2026-12-05T14:07:22.115357+00:00",
+      "level": "DEFAULT"
+    },
+    {
+      "id": "span_15f0ddda37374dadaeefb413",
+      "parentObservationId": "span_7a55d5119446431793ff03b2",
+      "type": "GENERATION",
+      "name": "Model call",
+      "startTime": "2026-12-05T14:07:22.115831+00:00",
+      "endTime": "2026-12-05T14:07:22.115864+00:00",
+      "level": "DEFAULT"
+    },
+    {
+      "id": "span_4df2db9475bb446e829ed5d1",
+      "parentObservationId": "span_7a55d5119446431793ff03b2",
+      "type": "TOOL",
+      "name": "lookup_order",
+      "startTime": "2026-12-05T14:07:22.116246+00:00",
+      "endTime": "2026-12-05T14:07:22.117417+00:00",
+      "level": "DEFAULT"
+    },
+    {
+      "id": "span_7a55d5119446431793ff03b2",
+      "parentObservationId": "span_494e0db459d14f8babf06fae",
+      "type": "SPAN",
+      "name": "Turn 2",
+      "startTime": "2026-12-05T14:07:22.115394+00:00",
+      "endTime": "2026-12-05T14:07:22.117541+00:00",
+      "level": "DEFAULT"
+    },
+    {
+      "id": "span_1b5a0778e2284ceeaa871f59",
+      "parentObservationId": "span_98a8dd7c06b04410aa0ebd37",
+      "type": "GENERATION",
+      "name": "Model call",
+      "startTime": "2026-12-05T14:07:22.117950+00:00",
+      "endTime": "2026-12-05T14:07:22.117979+00:00",
+      "level": "DEFAULT"
+    },
+    {
+      "id": "span_98a8dd7c06b04410aa0ebd37",
+      "parentObservationId": "span_494e0db459d14f8babf06fae",
+      "type": "SPAN",
+      "name": "Turn 3",
+      "startTime": "2026-12-05T14:07:22.117571+00:00",
+      "endTime": "2026-12-05T14:07:22.118388+00:00",
+      "level": "DEFAULT"
+    },
+    {
+      "id": "span_494e0db459d14f8babf06fae",
+      "parentObservationId": "span_b546bb7b158546e08f846143",
+      "type": "AGENT",
+      "name": "OrdersAgent",
+      "startTime": "2026-12-05T14:07:22.115374+00:00",
+      "endTime": "2026-12-05T14:07:22.118446+00:00",
+      "level": "DEFAULT"
+    },
+    {
+      "id": "span_b546bb7b158546e08f846143",
+      "parentObservationId": null,
+      "type": "SPAN",
+      "name": "Agent workflow",
+      "startTime": "2026-12-05T14:07:22.113855+00:00",
+      "endTime": "2026-12-05T14:07:22.118457+00:00",
+      "level": "DEFAULT"
+    }
+  ]
+}

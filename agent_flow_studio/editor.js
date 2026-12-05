@@ -150,6 +150,7 @@
     if(!workflows.length) {
       document.getElementById('variant-field').hidden=true;
       mapObserver?.disconnect(); flow=null; nodes=new Map(); selected=null;
+      resetRunTrace();
       for(const id of ['graph','inventory','identity','details','legend','count']) document.getElementById(id).replaceChildren();
       document.getElementById('map-title').textContent='No agent declarations found';
     } else {

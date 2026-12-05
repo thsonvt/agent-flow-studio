@@ -9,7 +9,7 @@ from importlib.resources import files
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import editing
+from . import editing, langfuse
 from .source import discover
 from .models import model_catalog
 
@@ -27,7 +27,11 @@ def render_page(project, extra_workflows=None, token=None):
     style = assets.joinpath("editor.css").read_text(encoding="utf-8")
     page = page.replace("/*__EDITOR_STYLE__*/", style)
     page = page.replace("/*__EDITOR_SCRIPT__*/", client)
-    config = {"live": bool(token), "token": token, "notebook": project.name if project.is_file() else None}
+    for marker, filename in (("/*__TRACE_SCRIPT__*/", "trace.js"),
+                             ("/*__TRACE_VIEW_SCRIPT__*/", "trace-view.js")):
+        page = page.replace(marker, assets.joinpath(filename).read_text(encoding="utf-8"))
+    config = {"live": bool(token), "token": token, "langfuse": bool(token) and langfuse.configured(),
+              "notebook": project.name if project.is_file() else None}
     page = page.replace("__LIVE_CONFIG__", json.dumps(config).replace("<", r"\u003c"))
     data = json.dumps({"project": project.name, "workflows": workflows}, ensure_ascii=False)
     return page.replace("__AGENT_DATA__", data.replace("<", r"\u003c"))
@@ -98,21 +102,29 @@ def serve(project, port=8765, extra_workflows=None, *, source_roots=None):
         def do_POST(self):
             if not self.local_request():
                 return
-            if self.path not in {"/api/preview", "/api/save"}:
+            if self.path not in {"/api/preview", "/api/save", "/api/trace"}:
                 self.reply(404, {"error": "Unknown operation"})
                 return
             if not secrets.compare_digest(self.headers.get("X-Agent-Flow-Token", ""), token):
-                self.reply(403, {"error": "Reload this local workspace to edit."})
+                self.reply(403, {"error": "Reload this local workspace and try again."})
                 return
             try:
                 size = int(self.headers.get("Content-Length", 0))
                 if size < 1 or size > 200_000:
-                    raise ValueError("The edit is empty or too large.")
+                    raise ValueError("The request is empty or too large.")
                 if self.headers.get_content_type() != "application/json":
                     raise ValueError("Expected JSON.")
                 payload = json.loads(self.rfile.read(size))
                 if not isinstance(payload, dict):
-                    raise ValueError("Expected an edit object.")
+                    raise ValueError("Expected a JSON object.")
+                if self.path == "/api/trace":
+                    try:
+                        trace = langfuse.fetch_trace(payload.get("id"))
+                    except RuntimeError as exc:
+                        self.reply(502, {"error": str(exc)})
+                        return
+                    self.reply(200, trace)
+                    return
                 path = payload["path"]
                 root, relative = source_location(project, path, source_roots)
                 result = editing.change(root, {**payload, "path": relative}, save=self.path == "/api/save")
