@@ -141,22 +141,24 @@
     if(!response.ok) throw new Error('Could not read the project. Check the local server and retry.');
     const html=new DOMParser().parseFromString(await response.text(),'text/html');
     const catalog=JSON.parse(html.getElementById('agent-data').textContent);
-    const oldFlow=flow?.id;
+    const oldFlow=flow?.id, oldVariant=flow?.variant;
     workflows=catalog.workflows;
     const select=document.getElementById('workflow');
     select.replaceChildren(...workflows.map(w=>new Option(w.label,w.id)));
     select.disabled=!workflows.length;
     document.getElementById('search').disabled=!workflows.length;
     if(!workflows.length) {
+      document.getElementById('variant-field').hidden=true;
       mapObserver?.disconnect(); flow=null; nodes=new Map(); selected=null;
       for(const id of ['graph','inventory','identity','details','legend','count']) document.getElementById(id).replaceChildren();
       document.getElementById('map-title').textContent='No agent declarations found';
     } else {
       const next=workflows.find(w=>w.id===oldFlow) || workflows[0];
       document.getElementById('map-title').textContent='Relationship map';
-      select.value=next.id;setWorkflow(next.id);
-      const candidates=next.nodes.filter(n=>n.source?.path===oldNode?.source?.path && n.name===oldNode?.name && n.kind===oldNode?.kind);
-      const match=candidates.find(n=>n.source.cell===oldNode.source.cell && n.source.line===oldNode.source.line) || candidates[0];
+      setWorkflow(next.id,next.id===oldFlow ? oldVariant : undefined);
+      const candidates=flow.nodes.filter(n=>n.source?.path===oldNode?.source?.path && n.source?.cell===oldNode?.source?.cell &&
+        n.name===oldNode?.name && n.kind===oldNode?.kind && n.builder===oldNode?.builder);
+      const match=candidates.find(n=>n.source.line===oldNode.source.line) || (candidates.length===1 ? candidates[0] : null);
       if(match) {
         pick(match.id);
         if (savedShell) {
@@ -239,7 +241,7 @@
       try {
         const result = await api('/api/save', previewed);
         const name = previewed.fields?.name ?? node.name;
-        const selection = {flow:flow.id, path:node.source.path, line:result.line ?? node.source.line, name};
+        const selection = {flow:flow.id, variant:flow.variant, builder:node.builder, path:node.source.path, line:result.line ?? node.source.line, name};
         try { sessionStorage.setItem(resumeKey, JSON.stringify(selection)); } catch (_) {}
         location.reload();
       } catch (error) {
@@ -365,11 +367,10 @@
     } catch (_) { return; }
     const targetFlow = workflows.find(flow => flow.id === saved?.flow);
     if (!targetFlow) return;
-    const agents = targetFlow.nodes.filter(node => node.kind === 'agent' && node.source?.path === saved.path);
-    const target = agents.find(node => node.name === saved.name && node.source.line === saved.line) ||
-                   agents.find(node => node.name === saved.name);
-    document.getElementById('workflow').value = targetFlow.id;
-    setWorkflow(targetFlow.id);
+    setWorkflow(targetFlow.id, saved.variant);
+    const agents = flow.nodes.filter(node => node.kind === 'agent' && node.source?.path === saved.path &&
+      node.name === saved.name && (saved.builder === undefined || node.builder === saved.builder));
+    const target = agents.find(node => node.source.line === saved.line) || (agents.length === 1 ? agents[0] : null);
     if (target) {
       pick(target.id, true);
       const notice = element('p', 'edit-saved', 'Changes saved to ' + saved.path);

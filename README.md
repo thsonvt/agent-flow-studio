@@ -26,6 +26,8 @@ python -m agent_flow_studio dispute_agent.ipynb
 
 Directory scans also discover `.ipynb` files alongside `.py` files. Studio reads saved code cells in document order without starting a kernel. Select an agent or tool to see its notebook cell and line. Use the **Model** dropdown on an agent card to save a model change directly to that cell. For instructions, handoffs, or models computed in code, edit and save the notebook in Jupyter and click **Refresh from source**. Restart or rerun the relevant cells yourself to use the new model in an already-running kernel.
 
+When a runner selects between agent builders, choose a **Run variant** below **Workflow** to see its entry agent, tools, handoffs, and guardrails. Switching variants updates the map and the component list. Choose **All definitions** to compare builders that give their agents the same name. Studio discovers these configurations from Python source without running the project.
+
 ## Try a change
 
 1. Open **Order support** in the example. Follow its handoff to **Complaint resolution** and the return route for a shipping question.

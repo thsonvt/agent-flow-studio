@@ -9,6 +9,8 @@ import sys
 import tokenize
 from pathlib import Path
 
+from .variants import variants
+
 SKIP = {"node_modules", "venv", "env", "__pycache__", "site-packages", "build", "dist"}
 FUNCTION = (ast.FunctionDef, ast.AsyncFunctionDef)
 SCOPE = FUNCTION + (ast.ClassDef, ast.Module)
@@ -269,6 +271,9 @@ def graph(project, module, covered):
         if editable and home.cell_lines is not None:
             editable = (sum(a.lineno == call.lineno for a in home.agents) == 1
                         and (model is None or not source_contains_comment(ast.get_source_segment(home.text, model))))
+        scope = home.scope(call)
+        if isinstance(scope, FUNCTION):
+            text["builder"] = scope.name
         node(home, call, "agent", name, description="", model_editable=editable, **text)
         attachments = {field: expr for field, expr in config.items() if field in RELATIONS}
         for kw in call.keywords:
@@ -373,6 +378,7 @@ def graph(project, module, covered):
             dest = node(owner, item, "reference", ast.unparse(item), description="Declared reference. Its implementation could not be resolved from this source.")
         if key is not None:
             edge(key, dest, kind, label, **extra)
+        return dest
 
     has_entry = False
     root = agent(module, module.agents[0])
@@ -395,7 +401,8 @@ def graph(project, module, covered):
         origins = {e["from"] for e in routes} - {e["to"] for e in routes}
         if len(origins) == 1:
             root, = origins
-    return dict(id="source:" + module.relative, label=module.relative, root=root, has_entry=has_entry, nodes=list(nodes.values()), edges=edges)
+    run_variants = variants(project, module, nodes, edges, connect, RELATIONS)
+    return dict(variants=run_variants, id="source:" + module.relative, label=module.relative, root=root, has_entry=has_entry, nodes=list(nodes.values()), edges=edges)
 
 
 def source_paths(search_root):
