@@ -27,7 +27,8 @@ def render_page(project, extra_workflows=None, token=None):
     style = assets.joinpath("editor.css").read_text(encoding="utf-8")
     page = page.replace("/*__EDITOR_STYLE__*/", style)
     page = page.replace("/*__EDITOR_SCRIPT__*/", client)
-    page = page.replace("__LIVE_CONFIG__", json.dumps({"live": bool(token), "token": token}))
+    config = {"live": bool(token), "token": token, "notebook": project.name if project.is_file() else None}
+    page = page.replace("__LIVE_CONFIG__", json.dumps(config).replace("<", r"\u003c"))
     data = json.dumps({"project": project.name, "workflows": workflows}, ensure_ascii=False)
     return page.replace("__AGENT_DATA__", data.replace("<", r"\u003c"))
 
@@ -35,7 +36,11 @@ def render_page(project, extra_workflows=None, token=None):
 def source_location(project, relative, source_roots):
     """Resolve a UI source path against a root explicitly registered by the launcher."""
     if not isinstance(relative, str):
-        raise ValueError("Select a Python source file.")
+        raise ValueError("Select a source file.")
+    if project.is_file():
+        if relative != project.name:
+            raise ValueError("Only the selected notebook can be edited in this session.")
+        return project.parent, relative
     for prefix, root in source_roots.items():
         if relative.startswith(prefix + "/"):
             return root, relative[len(prefix) + 1:]
@@ -81,7 +86,8 @@ def serve(project, port=8765, extra_workflows=None, *, source_roots=None):
                 try:
                     path = query["path"][0]
                     root, relative = source_location(project, path, source_roots)
-                    info = editing.metadata(root, relative, int(query["line"][0]))
+                    cell = int(query["cell"][0]) if "cell" in query else None
+                    info = editing.metadata(root, relative, int(query["line"][0]), cell=cell)
                     info["path"] = path
                     self.reply(200, info)
                 except (KeyError, IndexError, ValueError, OSError, SyntaxError) as exc:
@@ -127,14 +133,17 @@ def serve(project, port=8765, extra_workflows=None, *, source_roots=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("project", type=Path, nargs="?", default=Path.cwd())
+    parser.add_argument("project", type=Path, nargs="?", default=Path.cwd(),
+                        help="Project directory or Python Jupyter notebook (.ipynb)")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--export", type=Path, help="Save a read-only interactive HTML snapshot")
     args = parser.parse_args()
     project = args.project.resolve()
-    if not project.is_dir():
-        parser.error(f"No such directory: {project}")
+    if not (project.is_dir() or (project.is_file() and project.suffix == ".ipynb")):
+        parser.error(f"Expected a project directory or .ipynb file: {project}")
     if args.export:
+        if args.export.exists() and args.export.samefile(project):
+            parser.error("Choose an export path separate from the input.")
         args.export.write_text(render_page(project), encoding="utf-8")
     else:
         serve(project, args.port)

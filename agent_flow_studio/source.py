@@ -1,6 +1,9 @@
 """Read OpenAI Agents SDK declarations as syntax. Inspected projects are never imported."""
 
 import ast
+import hashlib
+import io
+import json
 import os
 import sys
 import tokenize
@@ -25,13 +28,75 @@ def arguments(call):
     return call.args[0] if call.args else None
 
 
+def source_contains_comment(code):
+    return any(token.type == tokenize.COMMENT for token in tokenize.generate_tokens(io.StringIO("(" + code + ")").readline))
+
+
+def parse_notebook_cell(source, filename):
+    lines = source.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    # Only mask lines Python rejects: a leading % or ! can be literal text in a string.
+    while True:
+        try:
+            return ast.parse("\n".join(lines), filename=filename)
+        except SyntaxError as error:
+            i = (error.lineno or 0) - 1
+            if not (0 <= i < len(lines) and lines[i].lstrip().startswith(("%", "!"))):
+                raise
+            lines[i] = lines[i][:len(lines[i]) - len(lines[i].lstrip())] + "pass"
+
+
+def notebook_source(path, notebook):
+    if not isinstance(notebook, dict) or not isinstance(notebook.get("cells"), list):
+        raise ValueError("Expected a notebook with a cells array.")
+    metadata = notebook.get("metadata", {})
+    if not isinstance(metadata, dict):
+        raise ValueError("Invalid notebook metadata.")
+    for field, key in (("language_info", "name"), ("kernelspec", "language")):
+        info = metadata.get(field, {})
+        if not isinstance(info, dict):
+            raise ValueError("Invalid notebook language metadata.")
+        if info.get(key) and str(info[key]).lower() != "python":
+            raise ValueError("Only Python notebooks are supported.")
+
+    tree = ast.Module(body=[], type_ignores=[])
+    chunks, locations = [], []
+    for cell_number, cell in enumerate(notebook["cells"], 1):
+        if not isinstance(cell, dict) or cell.get("cell_type") != "code":
+            continue
+        source = cell.get("source")
+        if isinstance(source, list) and all(isinstance(s, str) for s in source):
+            source = "".join(source)
+        if not isinstance(source, str):
+            print(f"Skipped {path.name} cell {cell_number}: invalid source", file=sys.stderr)
+            continue
+        source = source.replace("\r\n", "\n").replace("\r", "\n")
+        if source.lstrip().startswith("%%"):
+            continue
+        try:
+            parsed = parse_notebook_cell(source, f"{path.name} cell {cell_number}")
+        except SyntaxError as error:
+            print(f"Skipped {path.name} cell {cell_number}: {error}", file=sys.stderr)
+            continue
+        ast.increment_lineno(parsed, len(locations))
+        tree.body.extend(parsed.body)
+        chunks.append(source + "\n")
+        locations.extend((cell_number, i) for i in range(1, source.count("\n") + 2))
+    return "".join(chunks), tree, locations
+
+
 class Module:
     def __init__(self, project, path):
         self.path = path
         self.relative = path.relative_to(project).as_posix()
-        with tokenize.open(path) as stream:
-            self.text = stream.read()
-        self.tree = ast.parse(self.text, filename=self.relative)
+        self.cell_lines = None
+        if path.suffix == ".ipynb":
+            raw = path.read_bytes()
+            self.revision = hashlib.sha256(raw).hexdigest()
+            self.text, self.tree, self.cell_lines = notebook_source(path, json.loads(raw.decode("utf-8-sig")))
+        else:
+            with tokenize.open(path) as stream:
+                self.text = stream.read()
+            self.tree = ast.parse(self.text, filename=self.relative)
         self.parents = {child: node for node in ast.walk(self.tree) for child in ast.iter_child_nodes(node)}
         self.bindings = {}
         self.sdk = {}
@@ -101,8 +166,12 @@ class Module:
         return None
 
     def source(self, node):
-        return {"path": self.relative, "line": node.lineno,
-                "code": ast.get_source_segment(self.text, node) or ast.unparse(node)}
+        source = {"path": self.relative, "line": node.lineno,
+                  "code": ast.get_source_segment(self.text, node) or ast.unparse(node)}
+        if self.cell_lines is not None:
+            source["cell"], source["line"] = self.cell_lines[node.lineno - 1]
+            source["revision"] = self.revision
+        return source
 
 
 class Project:
@@ -116,7 +185,7 @@ class Project:
             if path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(self.root):
                 try:
                     self.modules[path] = Module(self.root, path)
-                except (SyntaxError, OSError, UnicodeError) as error:
+                except (SyntaxError, OSError, ValueError) as error:
                     print(f"Skipped {path.relative_to(self.root)}: {error}", file=sys.stderr)
         return self.modules[path]
 
@@ -197,6 +266,9 @@ def graph(project, module, covered):
                     or model is None and None not in config and not call.args)
         if isinstance(model, ast.Constant) and model.value is None:
             text["model"] = ""
+        if editable and home.cell_lines is not None:
+            editable = (sum(a.lineno == call.lineno for a in home.agents) == 1
+                        and (model is None or not source_contains_comment(ast.get_source_segment(home.text, model))))
         node(home, call, "agent", name, description="", model_editable=editable, **text)
         attachments = {field: expr for field, expr in config.items() if field in RELATIONS}
         for kw in call.keywords:
@@ -318,23 +390,44 @@ def graph(project, module, covered):
                 root = agent(home, target)
                 has_entry = True
                 break
+    if module.cell_lines is not None and not has_entry:
+        routes = [e for e in edges if e["kind"] == "handoff"]
+        origins = {e["from"] for e in routes} - {e["to"] for e in routes}
+        if len(origins) == 1:
+            root, = origins
     return dict(id="source:" + module.relative, label=module.relative, root=root, has_entry=has_entry, nodes=list(nodes.values()), edges=edges)
 
 
-def discover(project: Path, covered=None, *, directory=None):
-    index = Project(project)
-    workflows = []
-    search_root = Path(directory).resolve() if directory is not None else index.root
-    if not search_root.is_relative_to(index.root):
-        raise ValueError("The scan directory must belong to the project.")
+def source_paths(search_root):
+    if search_root.is_file():
+        if search_root.suffix in {".py", ".ipynb"}:
+            yield search_root
+        return
     for directory, names, files in os.walk(search_root):
         names[:] = sorted(name for name in names if name not in SKIP and not name.startswith(".")
                           and not (Path(directory, name) / ".git").exists())
         for name in sorted(files):
-            if name.endswith(".py"):
-                module = index.load(Path(directory, name))
-                if module:
-                    flow = graph(index, module, covered or set())
-                    if flow:
-                        workflows.append(flow)
+            if name.endswith((".py", ".ipynb")):
+                yield Path(directory, name)
+
+
+def discover(project: Path, covered=None, *, directory=None):
+    project = Path(project)
+    if project.is_file():
+        index = Project(project.parent)
+        search_root = index.root / project.name
+    else:
+        index = Project(project)
+        search_root = index.root
+    if directory is not None:
+        search_root = Path(directory).resolve()
+    if not search_root.is_relative_to(index.root):
+        raise ValueError("The scan directory must belong to the project.")
+    workflows = []
+    for path in source_paths(search_root):
+        module = index.load(path)
+        if module:
+            flow = graph(index, module, covered or set())
+            if flow:
+                workflows.append(flow)
     return workflows

@@ -4,12 +4,16 @@ import ast
 import difflib
 import hashlib
 import io
+import json
 import os
 from pathlib import Path
+import re
 import stat
 import tempfile
 import threading
 import tokenize
+
+from .source import notebook_source, parse_notebook_cell, source_contains_comment
 
 
 TEXT_FIELDS = ("name", "instructions", "handoff_description", "model")
@@ -25,11 +29,15 @@ def _file(project, relative):
         raise ValueError("Select a Python source file.")
     root = Path(project).resolve()
     path = Path(relative)
-    if (path.is_absolute() or path.suffix != ".py" or any(
+    if (path.is_absolute() or path.suffix not in {".py", ".ipynb"} or any(
         part.startswith(".") or part in {"__pycache__", "node_modules", "site-packages", "venv"}
         for part in path.parts
     )):
-        raise ValueError("Select a Python file inside this project.")
+        raise ValueError("Select a Python file or notebook inside this project.")
+    if root.is_file():
+        if path != Path(root.name) or root.suffix != ".ipynb":
+            raise ValueError("Select the open notebook.")
+        root = root.parent
     candidate = root / path
     if candidate.resolve() != candidate or not candidate.is_file():
         raise ValueError("The selected file was moved, removed, or linked elsewhere.")
@@ -57,24 +65,64 @@ def _assigned(stmt):
     return None
 
 
-def _source_contains_comment(code):
-    return any(token.type == tokenize.COMMENT for token in tokenize.generate_tokens(io.StringIO("(" + code + ")").readline))
+def _json_member(text, start, key):
+    """Find a member in validated JSON so other notebook bytes remain untouched."""
+    decode = json.JSONDecoder().raw_decode
+    spaces = re.compile(r"[ \t\r\n]*").match
+    pos = spaces(text, start + 1).end()
+    index = 0
+    found = None
+    while text[pos] not in "]}":
+        member = index
+        if text[start] == "{":
+            member, end = decode(text, pos)
+            colon = spaces(text, end).end()
+            pos = spaces(text, colon + 1).end()
+        _, end = decode(text, pos)
+        if member == key:
+            found = pos, end
+            if type(key) is int:
+                break
+        pos = spaces(text, end).end()
+        if text[pos] == ",":
+            pos = spaces(text, pos + 1).end()
+        index += 1
+    if found is None:
+        raise ValueError("The selected notebook cell or its source is missing.")
+    return found
 
 
 class Declaration:
-    def __init__(self, project, path, line):
+    def __init__(self, project, path, line, cell=None):
         self.path = _file(project, path)
         raw = self.path.read_bytes()
         self.revision = _hash(raw)
-        self.encoding = tokenize.detect_encoding(io.BytesIO(raw).readline)[0]
-        self.text = raw.decode(self.encoding)
-        self.lines = self.text.splitlines(keepends=True)
+        self.cell = cell
+        if self.path.suffix == ".ipynb":
+            if type(cell) is not int or cell < 1:
+                raise ValueError("Select a notebook cell.")
+            self.encoding = "utf-8-sig" if raw.startswith(b"\xef\xbb\xbf") else "utf-8"
+            self.document = raw.decode(self.encoding)
+            notebook = json.loads(self.document)
+            _, tree, locations = notebook_source(self.path, notebook)
+            if type(line) is not int or (cell, line) not in locations:
+                raise ValueError("Select a Python agent declaration in a notebook code cell.")
+            self.cell_source = notebook["cells"][cell - 1]["source"]
+            self.text = "".join(self.cell_source)
+            absolute_line = locations.index((cell, line)) + 1
+        else:
+            if cell is not None:
+                raise ValueError("Cell numbers apply to notebooks.")
+            self.encoding = tokenize.detect_encoding(io.BytesIO(raw).readline)[0]
+            self.text = raw.decode(self.encoding)
+            tree = ast.parse(self.text)
+            absolute_line = line
+        self.lines = io.StringIO(self.text, newline="").readlines()
         # AST columns count UTF-8 bytes, independently of the file's original encoding.
         self.body = self.text.encode("utf-8")
         self.offsets = [0]
         for row in self.lines:
             self.offsets.append(self.offsets[-1] + len(row.encode("utf-8")))
-        tree = ast.parse(self.text)
         agents = set()
         modules = set()
         for node in ast.walk(tree):
@@ -83,13 +131,17 @@ class Declaration:
             if isinstance(node, ast.Import):
                 modules.update(a.asname or a.name for a in node.names if a.name == "agents")
         calls = [node for node in ast.walk(tree) if _sdk_call(node, agents, modules)]
-        hits = [call for call in calls if call.lineno == line]
+        hits = [call for call in calls if call.lineno == absolute_line]
         if type(line) is not int or len(hits) != 1:
             raise ValueError("Select an unambiguous agent declaration.")
         self.call = hits[0]
+        if cell is not None:
+            ast.increment_lineno(self.call, line - absolute_line)
         self.kwargs = {kw.arg: kw.value for kw in self.call.keywords}
         self.fields = {}
         for key in TEXT_FIELDS:
+            if cell is not None and key != "model":
+                continue
             value = self.kwargs.get(key)
             if self.call.args and key not in self.kwargs:
                 continue
@@ -98,7 +150,7 @@ class Declaration:
             elif key == "model" and isinstance(value, ast.Constant) and value.value is None:
                 self.fields[key] = ""
             elif isinstance(value, ast.Constant) and isinstance(value.value, str):
-                if not _source_contains_comment(ast.get_source_segment(self.text, value)):
+                if not source_contains_comment(ast.get_source_segment(self.text, value)):
                     self.fields[key] = value.value
 
         self.routes = {}
@@ -106,6 +158,8 @@ class Declaration:
         self.binding = None
         self.late = None
         self.route_note = "Routing is defined by Python code in this declaration."
+        if cell is not None:
+            return
         self.parents = {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
         self.stmt = self.parents.get(self.call)
         scope = self.parents.get(self.stmt)
@@ -145,7 +199,7 @@ class Declaration:
         if original is not None:
             if (not isinstance(original, (ast.List, ast.Tuple))
                     or not all(isinstance(item, ast.Name) and item.id in self.sites for item in original.elts)
-                    or _source_contains_comment(ast.get_source_segment(self.text, original))):
+                    or source_contains_comment(ast.get_source_segment(self.text, original))):
                 return
             self.selected = [item.id for item in original.elts]
         if self.binding in self.selected:
@@ -239,42 +293,67 @@ class Declaration:
         for start, end, replacement in sorted(replacements, reverse=True):
             updated = updated[:start] + replacement.encode("utf-8") + updated[end:]
         text = updated.decode("utf-8")
-        compile(text, str(self.path), "exec")
+        if self.cell is None:
+            compile(text, str(self.path), "exec")
+        else:
+            parse_notebook_cell(text, f"{self.path.name} cell {self.cell}")
         return text
 
+    def encode(self, text):
+        if self.cell is None:
+            return text.encode(self.encoding)
+        start = len(self.document) - len(self.document.lstrip())
+        for key in ("cells", self.cell - 1, "source"):
+            start, end = _json_member(self.document, start, key)
+        value = json.dumps(text, ensure_ascii=False)
+        if isinstance(self.cell_source, list):
+            # Keep the line layout of standard notebook files as well as compact JSON.
+            prefix = re.match(r"\[([ \t\r\n]*)", self.document[start:end])[1]
+            suffix = re.search(r"([ \t\r\n]*)\]$", self.document[start:end])[1]
+            lines = [json.dumps(row, ensure_ascii=False) for row in io.StringIO(text, newline="")]
+            value = "[" + prefix + ("," + (prefix or " ")).join(lines) + suffix + "]"
+        return (self.document[:start] + value + self.document[end:]).encode(self.encoding)
 
-def metadata(project, path, line):
-    return {"path": path, "line": line, **Declaration(project, path, line).metadata()}
+
+def metadata(project, path, line, cell=None):
+    location = {"path": path, "line": line}
+    if cell is not None:
+        location["cell"] = cell
+    return {**location, **Declaration(project, path, line, cell).metadata()}
 
 
 def change(project, payload, save=False):
-    expected = {"path", "line", "revision", "fields", "selected_routes"}
+    expected = {"path", "line", "cell", "revision", "fields", "selected_routes"}
     if not isinstance(payload, dict) or payload.keys() - expected or not {"path", "line", "revision"} <= payload.keys():
         raise ValueError("Invalid edit request.")
     relative = payload["path"]
     with _LOCK:
         if _hash(_file(project, relative).read_bytes()) != payload["revision"]:
-            raise StaleRevision("The Python file changed. Reload the flow before saving.")
-        source = Declaration(project, relative, payload["line"])
+            raise StaleRevision("The source file changed. Reload the flow before saving.")
+        source = Declaration(project, relative, payload["line"], payload.get("cell"))
         if source.revision != payload["revision"]:
-            raise StaleRevision("The Python file changed. Reload the flow before saving.")
+            raise StaleRevision("The source file changed. Reload the flow before saving.")
         if "selected_routes" in payload and payload["selected_routes"] is None:
             raise ValueError("Select available handoff destinations.")
         text = source.modified(payload.get("fields", {}), payload.get("selected_routes"))
+        location = relative if source.cell is None else f"{relative} (cell {source.cell})"
         diff = "".join(difflib.unified_diff(source.text.splitlines(True), text.splitlines(True),
-                                           fromfile="a/" + relative, tofile="b/" + relative))
+                                           fromfile="a/" + location, tofile="b/" + location))
         revision = source.revision
         if save and diff:
-            data = text.encode(source.encoding)
+            data = source.encode(text)
             with tempfile.NamedTemporaryFile(dir=source.path.parent, delete=False) as temp:
                 temp_path = Path(temp.name)
             try:
                 temp_path.write_bytes(data)
                 os.chmod(temp_path, stat.S_IMODE(source.path.stat().st_mode))
                 if _hash(_file(project, relative).read_bytes()) != revision:
-                    raise StaleRevision("The Python file changed during this edit. Reload the flow.")
+                    raise StaleRevision("The source file changed during this edit. Reload the flow.")
                 os.replace(temp_path, source.path)
             finally:
                 temp_path.unlink(missing_ok=True)
             revision = _hash(data)
-        return {"path": relative, "line": payload["line"], "revision": revision, "diff": diff, "saved": bool(save and diff)}
+        result = {"path": relative, "line": payload["line"], "revision": revision, "diff": diff, "saved": bool(save and diff)}
+        if source.cell is not None:
+            result["cell"] = source.cell
+        return result

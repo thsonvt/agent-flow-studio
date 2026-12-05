@@ -127,7 +127,9 @@ function pick(id,focusHeading=false) {
   const wasClosed=document.querySelector('.layout').classList.contains('inspector-closed');
   document.querySelector('.layout').classList.remove('inspector-closed');
   if (!(wasClosed && selected===id && focusHeading)) {
-    selected=id; renderInventory(); renderGraph(); renderDetails();
+    selected=id;
+    $('sync').textContent=studioConfig.notebook || nodes.get(id).source?.cell ? 'Refresh from source' : 'Sync with Python';
+    renderInventory(); renderGraph(); renderDetails();
   }
   if (focusHeading) {
     const heading=document.querySelector('.identity h2');
@@ -282,7 +284,8 @@ function renderDetails() {
   for(const [title,src] of [['Python source',node.source],['Guardrail registration',node.registration_source]]){
     if(!src) continue;
     const block=el('section','detail'), disclosure=el('details'), file=el('div','file-line');
-    file.append(icon('code'),el('span','',src.path+(src.line?':'+src.line:'')));
+    const location=src.cell ? `${src.path} · Cell ${src.cell}, line ${src.line}` : src.path+(src.line?':'+src.line:'');
+    file.append(icon('code'),el('span','',location));
     disclosure.append(el('summary','',title),file,el('pre','code',src.code));
     block.append(disclosure);details.append(block);
   }
@@ -374,6 +377,7 @@ for(const w of workflows) $('workflow').append(new Option(w.label,w.id));
 $('workflow').onchange=e=>setWorkflow(e.target.value); $('search').oninput=renderInventory;
 if(window.AGENT_FLOW_LIVE) {
   $('sync').hidden=false;
+  if(studioConfig.notebook) $('sync').textContent='Refresh from source';
   $('sync').onclick=syncWithPython;
   $('model-catalog').hidden=false; $('refresh-models').onclick=refreshModels;
 }

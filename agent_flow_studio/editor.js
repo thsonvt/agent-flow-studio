@@ -86,7 +86,8 @@
   window.agentModelPicker = function(node) {
     const label = element('label', 'card-model', 'Model');
     const original = node.model ?? '';
-    if (!window.AGENT_FLOW_LIVE || node.model_editable === false) {
+    if (!window.AGENT_FLOW_LIVE || node.model_editable === false ||
+        (studioConfig.notebook && node.source?.path !== studioConfig.notebook)) {
       label.append(element('span', '', original || 'SDK default'));
       return label;
     }
@@ -106,15 +107,17 @@
       let saved = false;
       try {
         status.textContent = 'Saving model…';
-        const {path, line, code} = node.source;
-        const metadata = await api('/api/edit?' + new URLSearchParams({path, line}));
-        if (metadata.source_code !== code || !Object.hasOwn(metadata.fields, 'model')) {
-          throw new Error('The declaration changed or its model is computed. Sync with Python to inspect it.');
+        const {path, line, cell, code, revision} = node.source;
+        const address = cell ? {path, line, cell} : {path, line};
+        const metadata = await api('/api/edit?' + new URLSearchParams(address));
+        if ((revision && revision !== metadata.revision) || metadata.source_code !== code ||
+            !Object.hasOwn(metadata.fields, 'model')) {
+          throw new Error('The source changed or its model is computed. Refresh the diagram before editing.');
         }
         if (draft && draftNode.source.path === path && draft.revision() !== metadata.revision) {
           throw new Error('The file changed since your pending edit. Review it before saving a new model.');
         }
-        const result = await api('/api/save', {path, line, revision: metadata.revision, fields: {model: value}});
+        const result = await api('/api/save', {...address, revision: metadata.revision, fields: {model: value}});
         saved = true;
         node.model = value;
         if (draft && draftNode.source.path === path) draft.acceptRevision(result.revision);
@@ -123,7 +126,7 @@
       } catch (error) {
         if (!saved) select.value = original;
         showDescription(select);
-        status.textContent = saved ? 'Model saved. Sync with Python to refresh the diagram.' : error.message;
+        status.textContent = saved ? 'Model saved. Refresh the diagram to see the change.' : error.message;
       } finally {
         workspace.inert = false;
       }
@@ -153,7 +156,7 @@
       document.getElementById('map-title').textContent='Relationship map';
       select.value=next.id;setWorkflow(next.id);
       const candidates=next.nodes.filter(n=>n.source?.path===oldNode?.source?.path && n.name===oldNode?.name && n.kind===oldNode?.kind);
-      const match=candidates.find(n=>n.source.line===oldNode.source.line) || candidates[0];
+      const match=candidates.find(n=>n.source.cell===oldNode.source.cell && n.source.line===oldNode.source.line) || candidates[0];
       if(match) {
         pick(match.id);
         if (savedShell) {
@@ -176,10 +179,11 @@
     sync.disabled=true;
     const workspace=document.querySelector('main');
     workspace.inert=true;
-    status.textContent='Reading Python…';
+    const notebook = studioConfig.notebook || nodes?.get(selected)?.source?.cell;
+    status.textContent=notebook ? 'Reading notebook…' : 'Reading Python…';
     try {
       await reloadCatalog(nodes?.get(selected));
-      status.textContent='Diagram synced with Python.';
+      status.textContent=notebook ? 'Diagram refreshed from source.' : 'Diagram synced with Python.';
     } catch(error) { status.textContent=error.message; }
     finally { workspace.inert=false; sync.disabled=false; sync.focus(); }
   };
@@ -325,7 +329,7 @@
   }
 
   window.renderAgentEditor = function(node, flow, container) {
-    if (!window.AGENT_FLOW_LIVE || node.kind !== 'agent' || !node.source?.line) return;
+    if (!window.AGENT_FLOW_LIVE || studioConfig.notebook || node.kind !== 'agent' || !node.source?.line || node.source.cell) return;
     const shell = element('details', 'configure-agent');
     const toggle = element('summary', '', 'Configure agent');
     shell.append(toggle);

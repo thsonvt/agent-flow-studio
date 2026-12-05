@@ -18,6 +18,14 @@ Open [Agent Flow Studio on localhost](http://127.0.0.1:8765). The studio reads P
 
 To open your own project, replace `examples/support` with its directory. Use `--port` to select another local port. To install the command into an existing Python environment, run `python -m pip install .` and then `agent-flow-studio /path/to/project`.
 
+To inspect a Python Jupyter notebook directly, pass its path:
+
+```sh
+python -m agent_flow_studio dispute_agent.ipynb
+```
+
+Directory scans also discover `.ipynb` files alongside `.py` files. Studio reads saved code cells in document order without starting a kernel. Select an agent or tool to see its notebook cell and line. Use the **Model** dropdown on an agent card to save a model change directly to that cell. For instructions, handoffs, or models computed in code, edit and save the notebook in Jupyter and click **Refresh from source**. Restart or rerun the relevant cells yourself to use the new model in an already-running kernel.
+
 ## Try a change
 
 1. Open **Order support** in the example. Follow its handoff to **Complaint resolution** and the return route for a shipping question.
