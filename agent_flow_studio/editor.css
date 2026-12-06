@@ -55,3 +55,8 @@ button.trace-step:hover, .trace-step[aria-current] { background: #e3f2ee; }
 .flow-lines .observed-edge { stroke: #16836b; stroke-width: 3px; }
 .flow-lines .current-edge { stroke: #146953; stroke-width: 4px; }
 .trace-related li { padding: 5px 0; overflow-wrap: anywhere; font-size: 13px; }
+
+#local-run-controls:not([hidden]) { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-top: 9px; }
+#local-run-controls label { font-size: 12px; font-weight: 600; }
+#local-run-select { min-width: 0; max-width: 100%; border: 1px solid #b9c4d4; border-radius: 6px; background: white; padding: 5px; font-size: 12px; }
+#local-run-status { font-size: 12px; color: var(--muted); }

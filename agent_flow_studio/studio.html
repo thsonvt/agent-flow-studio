@@ -74,6 +74,11 @@ summary{cursor:pointer;font-weight:650;font-size:13px}.file-line{font:11px/1.5 u
 <div class="pane-divider" id="nav-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Navigation width" aria-controls="workflow-nav" title="Drag to resize navigation, or use the arrow keys"></div>
 <section class="map" aria-labelledby="map-title"><div class="map-top"><div class="title-row"><h2 id="map-title">Relationship map</h2><div class="map-actions"><span class="count" id="count"></span><button id="sync" class="sync-button" type="button" hidden>Sync with Python</button></div></div><div class="legend" id="legend"></div><div id="model-catalog" hidden><span id="model-catalog-status" role="status"></span> <button id="refresh-models" type="button">Refresh models</button></div><p id="sync-status" class="sync-status" role="status"></p>
 <details id="run-trace"><summary>Run trace <span id="trace-summary"></span></summary>
+<div id="local-run-controls" hidden>
+<label for="local-run-select">Local runs</label>
+<select id="local-run-select"><option value="@latest">Follow newest run</option><option value="@paused">Pause live updates</option></select>
+<span id="local-run-status" role="status"></span>
+</div>
 <div class="trace-controls">
 <button id="import-trace" class="sync-button" type="button">Import trace JSON</button>
 <input id="trace-file" type="file" accept=".json,application/json" hidden>
@@ -97,7 +102,7 @@ window.AGENT_FLOW_TOKEN = studioConfig.token;
 <script type="application/json" id="agent-data">__AGENT_DATA__</script>
 <script>
 'use strict';
-let workflows = JSON.parse(document.getElementById('agent-data').textContent).workflows;
+let {project: projectName, workflows} = JSON.parse(document.getElementById('agent-data').textContent);
 const $ = id => document.getElementById(id);
 function el(tag, cls, value) {
   const e = document.createElement(tag);
@@ -349,6 +354,13 @@ function setWorkflow(id,variantName) {
   $('variant-field').hidden=!variants.length;
   select.replaceChildren(...variants.map(v=>new Option(v.name,v.name)),new Option('All definitions',''));
   select.value=variant?.name ?? '';
+  if (studioConfig.localTraces && flow && (flow.id !== id || flow.variant !== select.value)) {
+    const picker = $('local-run-select');
+    if (picker.value !== '@paused') {
+      picker.value = '@latest';
+      $('local-run-status').textContent = 'Checking local runs…';
+    }
+  }
   $('workflow').value=id;
   flow={...overview,variant:select.value};
   if(variant) {
@@ -451,7 +463,9 @@ if(window.AGENT_FLOW_LIVE) {
 if(workflows.length) {
   const saved=history.state?.studioView;
   const workflow=workflows.find(w=>w.id===saved?.id);
-  setWorkflow((workflow || workflows[0]).id,workflow ? saved.variant : undefined);
+  const support = studioConfig.localTraces && projectName === 'support'
+    && workflows.find(w => w.id === 'source:router.py' && w.variants?.some(v => v.name === 'TRIAGE'));
+  setWorkflow((workflow || support || workflows[0]).id, workflow ? saved.variant : support ? 'TRIAGE' : undefined);
   if(workflow && nodes.has(saved.node) && saved.node!==selected) pick(saved.node);
 }
 else {

@@ -28,7 +28,72 @@ Directory scans also discover `.ipynb` files alongside `.py` files. Studio reads
 
 When a runner selects between agent builders, choose a **Run variant** below **Workflow** to see its entry agent, tools, handoffs, and guardrails. Switching variants updates the map and the component list. Choose **All definitions** to compare builders that give their agents the same name. Studio discovers these configurations from Python source without running the project.
 
+## Architecture
+
+Studio reads the saved Python declarations to draw the available agents, handoffs, and tools. When you edit a supported field in Studio, it writes the change to Python and rebuilds the map. The Slack bot runs the workflow in a separate process. During a run, Studio overlays the calls the SDK actually observed on the matching workflow and variant.
+
+```mermaid
+flowchart LR
+    Python["Python source"] -->|scan| Studio["Agent Flow Studio"]
+    Studio -->|save edit| Python
+    Python -->|build TRIAGE agent at startup| Runner["OpenAI Agents SDK runner"]
+    Slack["Slack DM or mention"] --> Bot["Support bot"]
+    Bot -->|one turn| Runner
+    Runner -->|reply| Bot
+    Bot -->|answer and trace ID| Slack
+    subgraph DB["traces.duckdb · project root"]
+        History["conversation_messages"]
+        Traces["traces"]
+    end
+    Runner <-->|session history| History
+    Runner -->|span recorder| Traces
+    Traces -->|local HTTP API| Studio
+```
+
+| DuckDB table | What it stores | How the app uses it |
+| --- | --- | --- |
+| `conversation_messages` | Ordered SDK items keyed by session and position, including user messages, assistant replies, and tool interactions | The next turn in the same Slack DM or thread can refer to an earlier order number, even after the bot restarts. |
+| `traces` | One row per run with a trace ID, status, timestamps, source workflow, variant, and span observations | Studio follows parent span IDs to identify which agent made each call. The trace contains execution metadata. Conversation text stays in the session table. |
+
+Each Slack message starts a new trace. A follow-up shares conversation history with earlier turns in its DM or thread. For example, an order lookup can take the path `CentralSupport → OrdersAgent → lookup_order`. A request for a person can take the path `CentralSupport → ComplaintsAgent → raise_complaint`. The bundled complaint tool returns a demo confirmation. A real escalation requires a ticketing or human-support integration.
+
+The bot and Studio use short-lived connections to the same local database. When testing live, disconnect any DBeaver connection to `traces.duckdb` after inspecting the tables so the bot can resume writing. The default database is excluded from Git and contains conversation content. Langfuse is an optional source for importing existing traces. [Langfuse setup](#load-a-run-from-langfuse)
+
 ## See which agent made a call
+
+### Manual test with Slack
+
+The support bot passes each nonempty direct message or channel mention to the TRIAGE entry agent, `CentralSupport`. The model chooses the handoff and tools for the message. Each question starts a fresh run against the example's mock support data.
+
+Follow-ups in the same direct message or Slack thread share an Agents SDK conversation session. For example, after “Where is order A123-457?”, you can ask “Why is it so slow?” and the agent receives the earlier exchange. Each channel thread and each threaded DM has its own history. On first use in an existing top-level DM, the bot requests up to 15 preceding Slack messages so it can pick up a recent conversation.
+
+From the repository root, install the optional bot dependencies in your Python environment:
+
+```sh
+python -m pip install '.[duckdb]' 'openai-agents==0.26.2' slack-bolt aiohttp python-dotenv
+```
+
+Start Studio in one terminal and the bot in another from the repository root. Both commands use the same local DuckDB database:
+
+```sh
+python -m agent_flow_studio examples/support --port 8766 --trace-db ./traces.duckdb
+```
+
+```sh
+python -m examples.support.slack_bot --env-file /path/to/your/.env --trace-db ./traces.duckdb
+```
+
+The environment file supplies `OPENAI_API_KEY`, `SLACK_BOT_TOKEN`, and `SLACK_APP_TOKEN` for a Slack app using Socket Mode. The app needs the `message.im` and `app_mention` events, bot scopes `im:history`, `app_mentions:read`, and `chat:write`, and an app-level token with `connections:write`. Run one listener for that app during the test.
+
+Open [the manual-test Studio](http://127.0.0.1:8766) and select **router.py → TRIAGE**. Under **Run trace → Local runs**, choose **Follow newest run** and send the bot a DM. To revisit a particular reply, match the last eight characters of its Slack trace ID to a saved run in the dropdown. Select the handoff or tool call in the timeline to highlight the caller and destination on the map.
+
+To count runs by outcome from the project root, use a short-lived connection:
+
+```sh
+python -c "import duckdb; db = duckdb.connect('traces.duckdb', read_only=True); db.sql('SELECT status, count(*) AS runs FROM traces GROUP BY status').show(); db.close()"
+```
+
+### Try the offline recording
 
 1. Start `python -m agent_flow_studio examples/support`. Choose **router.py** under **Workflow** and **TRIAGE** under **Run variant**.
 2. Open **Run trace**, click **Import trace JSON**, and select [examples/support-trace.json](examples/support-trace.json). This file records a real SDK run with a scripted model and the bundled order lookup tool. You can inspect it offline.
@@ -80,5 +145,9 @@ To execute the baseline example against a live model, install `openai-agents` an
 python -m unittest discover -s tests
 node --test tests/trace.test.cjs
 ```
+
+## Feedback
+
+If a call on the graph is hard to explain, share the workflow variant, the route you expected, and the route Studio displayed. A small example using mock data is enough to reproduce it. [Open a GitHub issue](https://github.com/thsonvt/agent-flow-studio/issues/new)
 
 [Changelog](CHANGELOG.md) · [MIT license](LICENSE)

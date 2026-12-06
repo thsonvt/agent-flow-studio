@@ -3,6 +3,8 @@
 import json
 import os
 from contextlib import contextmanager
+from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import Lock
@@ -36,6 +38,55 @@ def _observation(span):
     }
 
 
+def _now():
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
+
+
+def _write_json(target, document):
+    file = NamedTemporaryFile(mode="w", encoding="utf-8", dir=target.parent, delete=False)
+    try:
+        with file:
+            json.dump(document, file, ensure_ascii=False, indent=2)
+            file.write("\n")
+        os.replace(file.name, target)
+    finally:
+        Path(file.name).unlink(missing_ok=True)
+
+
+class _RunSnapshot:
+    def __init__(self, save, run_id, name, live, source_path, variant):
+        self.save = save
+        self.live = live
+        self.lock = Lock()
+        self.closed = False
+        self.observations = {}
+        self.header = {"id": run_id, "name": name}
+        if live:
+            self.header.update(status="running", startTime=_now(), endTime=None)
+            if source_path:
+                self.header["source"] = {"path": source_path, "variant": variant}
+            self.write()
+
+    def write(self):
+        document = {**self.header, "observations": list(self.observations.values())}
+        self.save(document)
+
+    def record(self, span):
+        with self.lock:
+            if self.closed or (not self.live and span.ended_at is None):
+                return
+            self.observations[span.span_id] = _observation(span)
+            if self.live:
+                self.write()
+
+    def finish(self, status):
+        with self.lock:
+            self.closed = True
+            if self.live:
+                self.header.update(status=status, endTime=_now())
+            self.write()
+
+
 class _Recorder(TracingProcessor):
     def __init__(self):
         self.lock = Lock()
@@ -44,12 +95,12 @@ class _Recorder(TracingProcessor):
 
     def on_span_end(self, span):
         with self.lock:
-            observations = self.runs.get(span.trace_id)
-            if observations is not None:
-                observations.append(_observation(span))
+            snapshot = self.runs.get(span.trace_id)
+        if snapshot is not None:
+            snapshot.record(span)
 
     def on_span_start(self, span):
-        pass
+        self.on_span_end(span)
 
     def on_trace_start(self, trace):
         pass
@@ -69,12 +120,17 @@ _recorder = _Recorder()
 
 
 @contextmanager
-def capture_run(path, *, name="Agent run"):
-    """Wrap a Runner call and save its completed spans, including on exceptions.
+def capture_run(path=None, *, store=None, name="Agent run", live=False, source_path=None, variant=None):
+    """Save SDK spans from one run, including when the runner raises.
 
-    Install openai-agents in the application that runs the agent. Existing trace
-    exporters still run. Open this context outside any active SDK trace.
+    Normally path is an output file. With live=True it is a directory where
+    Studio can follow one trace-ID-named file per run, starting at context
+    entry. Pass store=TraceDB(...) to save live snapshots in an existing store
+    instead. source_path and variant identify the graph in that Studio project.
+    Existing SDK exporters continue to operate.
     """
+    if (path is None) == (store is None):
+        raise ValueError("Pass exactly one trace file/directory path or trace store.")
     if get_current_trace() is not None:
         raise RuntimeError("Start capture_run outside the active SDK trace.")
     provider = get_trace_provider()
@@ -85,22 +141,24 @@ def capture_run(path, *, name="Agent run"):
     run = trace(name)
     if run.export() is None:
         raise RuntimeError("Enable SDK tracing before capturing a run.")
-    observations = []
+    if store is None:
+        target = Path(path)
+        if live:
+            target.mkdir(mode=0o700, parents=True, exist_ok=True)
+            target = target / f"{run.trace_id}.json"
+        save = partial(_write_json, target)
+    else:
+        live = True
+        save = store.save
+    snapshot = _RunSnapshot(save, run.trace_id, name, live, source_path, variant)
     with _recorder.lock:
-        _recorder.runs[run.trace_id] = observations
+        _recorder.runs[run.trace_id] = snapshot
+    status = "failed"
     try:
         with run:
             yield run
+        status = "completed"
     finally:
         with _recorder.lock:
             del _recorder.runs[run.trace_id]
-        document = {"id": run.trace_id, "name": name, "observations": observations}
-        target = Path(path)
-        file = NamedTemporaryFile(mode="w", encoding="utf-8", dir=target.parent, delete=False)
-        try:
-            with file:
-                json.dump(document, file, ensure_ascii=False, indent=2)
-                file.write("\n")
-            os.replace(file.name, target)
-        finally:
-            Path(file.name).unlink(missing_ok=True)
+        snapshot.finish(status)

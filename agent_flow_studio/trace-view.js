@@ -2,11 +2,13 @@
 let runTrace = null;
 let currentTraceStep = null;
 let traceRequest = 0;
+let localVersion = '';
 const traceEdges = new Set();
 const traceNodes = new Map();
 
 function resetRunTrace() {
   traceRequest++;
+  localVersion = '';
   const hadTrace = Boolean(runTrace);
   runTrace = null;
   currentTraceStep = null;
@@ -48,6 +50,7 @@ function traceStepText(step) {
     if (ms > 0 && ms < 1) facts.push('<1 ms');
     else facts.push(ms < 1000 ? Math.round(ms) + ' ms' : (ms / 1000).toFixed(2) + ' s');
   }
+  if (step.running) facts.push('running');
   if (step.level !== 'DEFAULT') facts.push(step.level.toLowerCase());
   return facts.join(' · ');
 }
@@ -93,8 +96,13 @@ function selectTraceStep(step, row) {
   }
 }
 
-function showRunTrace(trace) {
-  resetRunTrace();
+function showRunTrace(trace, status = '') {
+  const focused = document.activeElement;
+  const previousStepId = runTrace?.id === trace.id ? currentTraceStep?.id : null;
+  let restoreFocus;
+  currentTraceStep = previousStepId ? trace.steps.find(step => step.id === previousStepId) : null;
+  traceNodes.clear();
+  traceEdges.clear();
   runTrace = trace;
   const list = $('trace-steps');
   const fragment = document.createDocumentFragment();
@@ -111,6 +119,9 @@ function showRunTrace(trace) {
     const row = el(hasTarget ? 'button' : 'div', 'trace-step');
     if (hasTarget) {
       row.type = 'button';
+      row.dataset.step = step.id;
+      if (focused?.dataset?.step === step.id) restoreFocus = row;
+      if (currentTraceStep === step) row.setAttribute('aria-current', 'step');
       row.title = 'Show step ' + number + ' on map';
       row.onclick = () => selectTraceStep(step, row);
     }
@@ -125,19 +136,121 @@ function showRunTrace(trace) {
   list.replaceChildren(fragment);
   list.hidden = !trace.steps.length;
   $('clear-trace').hidden = false;
-  $('trace-summary').textContent = trace.name;
+  $('trace-summary').textContent = [trace.name, status].filter(Boolean).join(' · ');
   $('trace-status').textContent = trace.steps.length
     ? trace.steps.length + (trace.steps.length === 1 ? ' step' : ' steps') + ' · ' + traceNodes.size +
       (traceNodes.size === 1 ? ' component matched' : ' components matched')
-    : 'This trace contains no observations.';
+    : status === 'running' ? 'Waiting for the first observation.' : 'This trace contains no observations.';
   renderGraph();
+  if (focused?.dataset?.node) {
+    restoreFocus = Array.from($('graph').querySelectorAll('.flow-node')).find(card => card.dataset.node === focused.dataset.node);
+  }
+  restoreFocus?.focus({preventScroll: true});
   renderTraceInspector(selected);
 }
 
+function localRunMatches(run) {
+  const source = run.source;
+  return source?.path && flow.id === 'source:' + source.path && (!source.variant || flow.variant === source.variant);
+}
+
+function pauseLocalRuns() {
+  if (!studioConfig.localTraces) return;
+  $('local-run-select').value = '@paused';
+  $('local-run-status').textContent = 'Live updates paused.';
+}
+
+function installLocalRuns() {
+  const picker = $('local-run-select');
+  $('local-run-controls').hidden = false;
+  $('run-trace').open = true;
+  let busy = false;
+  let optionsKey;
+  function status(text) {
+    if ($('local-run-status').textContent !== text) $('local-run-status').textContent = text;
+  }
+  function editingSource() {
+    return document.querySelector('.agent-form')?.hasChanges() ||
+      document.activeElement?.matches('.configure-agent input,.configure-agent textarea,.card-model select,#trace-id');
+  }
+  async function get(path) {
+    const response = await fetch(path, {headers: {'X-Agent-Flow-Token': studioConfig.token}, cache: 'no-store'});
+    if (!response.ok) throw new Error('Could not read local runs (HTTP ' + response.status + ').');
+    return response.json();
+  }
+  async function poll() {
+    if (busy || !flow || document.hidden || picker.value === '@paused') return;
+    if (editingSource()) { status('Live updates paused while editing.'); return; }
+    busy = true;
+    const request = traceRequest;
+    try {
+      const {runs} = await get('/api/runs');
+      if (request !== traceRequest || editingSource()) return;
+      const available = runs.filter(run => localRunMatches(run) || !run.source?.path);
+      const labels = available.map(run => {
+        const date = new Date(run.startTime);
+        const time = Number.isFinite(date.getTime()) ? date.toLocaleString() : run.id;
+        return [run.id, run.name + ' · ' + run.status + ' · ' + time + ' · ' + run.id.slice(-8)];
+      });
+      const key = JSON.stringify(labels);
+      if (key !== optionsKey) {
+        const choice = picker.value;
+        picker.replaceChildren(new Option('Follow newest run', '@latest'), new Option('Pause live updates', '@paused'),
+          ...labels.map(([id, label]) => new Option(label, id)));
+        optionsKey = key;
+        if (choice !== '@latest' && !available.some(run => run.id === choice)) {
+          picker.value = '@paused';
+          status('Selected run is no longer available. Live updates paused.');
+          return;
+        }
+        picker.value = choice;
+      }
+      // Only automatically follow runs that identify their source. Other captures are selectable explicitly.
+      const target = picker.value === '@latest' ? available.find(localRunMatches) : available.find(run => run.id === picker.value);
+      if (!target) {
+        if (runTrace) { resetRunTrace(); renderGraph(); }
+        status(available.length ? 'Select a run to map it to this workflow.' : 'Waiting for a run in this workflow.');
+        return;
+      }
+      const version = JSON.stringify([target.id, target.status, target.updatedAt]);
+      const label = target.status[0].toUpperCase() + target.status.slice(1);
+      if (version !== localVersion) {
+        const raw = await get('/api/runs/' + encodeURIComponent(target.id));
+        if (request !== traceRequest || editingSource()) return;
+        if (raw.id !== target.id || (raw.source?.path && !localRunMatches(raw))) {
+          throw new Error('Run source changed. Refreshing local runs.');
+        }
+        const trace = Array.isArray(raw.observations) && !raw.observations.length
+          ? {id: raw.id, name: raw.name || raw.id, steps: []} : mapRunTrace(raw, flow);
+        if (raw.status === 'running') {
+          const openSpans = new Set(raw.observations.filter(row => !row.endTime).map(row => row.id));
+          for (const step of trace.steps) step.running = openSpans.has(step.id);
+        }
+        showRunTrace(trace, raw.status);
+        localVersion = version;
+      }
+      status(label + ' · ' + target.id.slice(-8));
+    } catch (error) {
+      if (request === traceRequest) status(error.message + ' Retrying…');
+    } finally { busy = false; }
+  }
+  picker.onchange = () => {
+    traceRequest++;
+    localVersion = '';
+    if (picker.value === '@paused') pauseLocalRuns();
+    else { status('Loading local run…'); poll(); }
+  };
+  setInterval(poll, 1000);
+  document.addEventListener('visibilitychange', poll);
+  queueMicrotask(poll);
+}
+
 function installRunTrace() {
+  if (studioConfig.localTraces) installLocalRuns();
   $('trace-fetch').hidden = !studioConfig.langfuse;
   async function load(read) {
     if (!flow) return;
+    pauseLocalRuns();
     const request = ++traceRequest;
     $('trace-status').textContent = 'Loading trace…';
     $('clear-trace').hidden = false;
@@ -178,6 +291,7 @@ function installRunTrace() {
     });
   };
   $('clear-trace').onclick = () => {
+    pauseLocalRuns();
     resetRunTrace();
     if (flow) renderGraph();
     $('import-trace').focus();

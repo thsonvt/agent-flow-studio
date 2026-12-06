@@ -12,6 +12,9 @@ license = "MIT"
 license-files = ["LICENSE"]
 dependencies = []
 
+[project.optional-dependencies]
+duckdb = ["duckdb>=1.4,<2"]
+
 [project.scripts]
 agent-flow-studio = "agent_flow_studio.server:main"
 

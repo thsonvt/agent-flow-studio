@@ -10,11 +10,12 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from . import editing, langfuse
+from .local_runs import LocalRuns
 from .source import discover
 from .models import model_catalog
 
 
-def render_page(project, extra_workflows=None, token=None):
+def render_page(project, extra_workflows=None, token=None, *, local_traces=False):
     workflows = extra_workflows() if extra_workflows else []
     covered = {
         (node["source"]["path"], node["source"]["line"])
@@ -31,6 +32,7 @@ def render_page(project, extra_workflows=None, token=None):
                              ("/*__TRACE_VIEW_SCRIPT__*/", "trace-view.js")):
         page = page.replace(marker, assets.joinpath(filename).read_text(encoding="utf-8"))
     config = {"live": bool(token), "token": token, "langfuse": bool(token) and langfuse.configured(),
+              "localTraces": bool(token and local_traces),
               "notebook": project.name if project.is_file() else None}
     page = page.replace("__LIVE_CONFIG__", json.dumps(config).replace("<", r"\u003c"))
     data = json.dumps({"project": project.name, "workflows": workflows}, ensure_ascii=False)
@@ -51,9 +53,14 @@ def source_location(project, relative, source_roots):
     return project, relative
 
 
-def serve(project, port=8765, extra_workflows=None, *, source_roots=None):
+def serve(project, port=8765, extra_workflows=None, *, source_roots=None, trace_dir=None, trace_db=None):
     token = secrets.token_urlsafe(32)
     source_roots = source_roots or {}
+    if trace_db is not None:
+        from .trace_db import TraceDB
+        runs = TraceDB(trace_db)
+    else:
+        runs = LocalRuns(trace_dir) if trace_dir is not None else None
 
     class Handler(BaseHTTPRequestHandler):
         def reply(self, status, content, mime="application/json"):
@@ -74,12 +81,29 @@ def serve(project, port=8765, extra_workflows=None, *, source_roots=None):
                 return False
             return True
 
+        def authorized(self):
+            value = self.headers.get("X-Agent-Flow-Token", "")
+            if not secrets.compare_digest(value.encode(), token.encode()):
+                self.reply(403, {"error": "Reload this local workspace and try again."})
+                return False
+            return True
+
         def do_GET(self):
             if not self.local_request():
                 return
             url = urlsplit(self.path)
             if url.path == "/":
-                self.reply(200, render_page(project, extra_workflows, token), "text/html")
+                self.reply(200, render_page(project, extra_workflows, token, local_traces=runs is not None), "text/html")
+            elif runs is not None and (url.path == "/api/runs" or url.path.startswith("/api/runs/")):
+                if not self.authorized():
+                    return
+                try:
+                    data = {"runs": runs.list()} if url.path == "/api/runs" else runs.get(url.path[len("/api/runs/"):])
+                    self.reply(200, data)
+                except FileNotFoundError:
+                    self.reply(404, {"error": "Run not found."})
+                except (OSError, ValueError, RecursionError, RuntimeError):
+                    self.reply(422, {"error": "Could not read the local run history. Check the trace store."})
             elif url.path == "/api/models":
                 try:
                     self.reply(200, model_catalog())
@@ -105,8 +129,7 @@ def serve(project, port=8765, extra_workflows=None, *, source_roots=None):
             if self.path not in {"/api/preview", "/api/save", "/api/trace"}:
                 self.reply(404, {"error": "Unknown operation"})
                 return
-            if not secrets.compare_digest(self.headers.get("X-Agent-Flow-Token", ""), token):
-                self.reply(403, {"error": "Reload this local workspace and try again."})
+            if not self.authorized():
                 return
             try:
                 size = int(self.headers.get("Content-Length", 0))
@@ -149,6 +172,9 @@ def main():
                         help="Project directory or Python Jupyter notebook (.ipynb)")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--export", type=Path, help="Save a read-only interactive HTML snapshot")
+    history = parser.add_mutually_exclusive_group()
+    history.add_argument("--trace-db", type=Path, help="Use this DuckDB database for local run history")
+    history.add_argument("--trace-dir", type=Path, help="Read legacy JSON run history from this directory")
     args = parser.parse_args()
     project = args.project.resolve()
     if not (project.is_dir() or (project.is_file() and project.suffix == ".ipynb")):
@@ -158,4 +184,4 @@ def main():
             parser.error("Choose an export path separate from the input.")
         args.export.write_text(render_page(project), encoding="utf-8")
     else:
-        serve(project, args.port)
+        serve(project, args.port, trace_dir=args.trace_dir, trace_db=args.trace_db)
