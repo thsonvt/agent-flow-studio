@@ -28,6 +28,25 @@ Directory scans also discover `.ipynb` files alongside `.py` files. Studio reads
 
 When a runner selects between agent builders, choose a **Run variant** below **Workflow** to see its entry agent, tools, handoffs, and guardrails. Switching variants updates the map and the component list. Choose **All definitions** to compare builders that give their agents the same name. Studio discovers these configurations from Python source without running the project.
 
+## Review a change to an agent workflow
+
+Open **Git changes** in a local Git checkout. Leave the base at `HEAD` and the target blank to include working changes, or enter two commits, branches, or tags. Click **Compare routes**. Each added or removed relationship shows the workflow, run variant, caller, destination, and source location. For a removal, the location refers to the base revision so you can still find the registration after it disappears from the current map.
+
+For example, removing the handoff from `OrdersAgent` to `ComplaintsAgent` can leave the direct handoff from `CentralSupport` to `ComplaintsAgent` intact. Studio lists the particular relationship that changed. For committed changes it follows first-parent history and shows the Git author and commit when it can identify that transition. Local edits are marked **Uncommitted change**. Merge or incomplete history can leave attribution unavailable.
+
+With local run history enabled, a changed tool call or handoff can also show the ID of a run that exercised it. Select **Open run on current map** to inspect the recorded steps if that workflow and variant still exist. Studio checks the latest 100 completed local runs for matching workflow, variant, and unambiguous caller and destination names. A match describes past execution. The recording may predate the compared revision. Changes to instructions, model choices, or tool implementation alone do not change a route. Check the review notes for dynamic registrations that require reading the Python.
+
+The command line produces the same route review. From the repository root:
+
+```sh
+python -m agent_flow_studio.review examples/support --base HEAD
+python -m agent_flow_studio.review examples/support --base HEAD~1 --target HEAD --format json
+```
+
+Add `--trace-dir /path/to/local-runs` to include evidence from local SDK run files. Add `--fail-on-removal` to return exit status 1 when a resolved route is removed. An invalid revision or analysis error returns status 2.
+
+The [pull request workflow](.github/workflows/agent-flow-review.yml) writes the comparison to the GitHub Actions job summary. It reads source from the proposed revision without importing the proposed Python. A removal is advisory by default. To use the [same action](action.yml) in another repository, check out the PR base with full history as in the linked workflow, then use `thsonvt/agent-flow-studio@<commit-sha>` pinned to a published commit containing the action. Set its optional `project` input to the path of your agent directory or notebook.
+
 ## Architecture
 
 Studio reads the saved Python declarations to draw the available agents, handoffs, and tools. When you edit a supported field in Studio, it writes the change to Python and rebuilds the map. The Slack bot runs the workflow in a separate process. During a run, Studio overlays the calls the SDK actually observed on the matching workflow and variant.
@@ -143,7 +162,7 @@ To execute the baseline example against a live model, install `openai-agents` an
 
 ```sh
 python -m unittest discover -s tests
-node --test tests/trace.test.cjs
+node --test tests/*.test.cjs
 ```
 
 ## Feedback

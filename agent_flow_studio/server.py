@@ -28,11 +28,14 @@ def render_page(project, extra_workflows=None, token=None, *, local_traces=False
     style = assets.joinpath("editor.css").read_text(encoding="utf-8")
     page = page.replace("/*__EDITOR_STYLE__*/", style)
     page = page.replace("/*__EDITOR_SCRIPT__*/", client)
-    for marker, filename in (("/*__TRACE_SCRIPT__*/", "trace.js"),
+    for marker, filename in (("/*__GIT_REVIEW_SCRIPT__*/", "git-review.js"),
+                             ("/*__TRACE_SCRIPT__*/", "trace.js"),
                              ("/*__TRACE_VIEW_SCRIPT__*/", "trace-view.js")):
         page = page.replace(marker, assets.joinpath(filename).read_text(encoding="utf-8"))
     config = {"live": bool(token), "token": token, "langfuse": bool(token) and langfuse.configured(),
               "localTraces": bool(token and local_traces),
+              "gitReview": bool(token) and any((root / ".git").exists()
+                                               for root in (project, *project.parents)),
               "notebook": project.name if project.is_file() else None}
     page = page.replace("__LIVE_CONFIG__", json.dumps(config).replace("<", r"\u003c"))
     data = json.dumps({"project": project.name, "workflows": workflows}, ensure_ascii=False)
@@ -126,7 +129,7 @@ def serve(project, port=8765, extra_workflows=None, *, source_roots=None, trace_
         def do_POST(self):
             if not self.local_request():
                 return
-            if self.path not in {"/api/preview", "/api/save", "/api/trace"}:
+            if self.path not in {"/api/preview", "/api/save", "/api/trace", "/api/git-review"}:
                 self.reply(404, {"error": "Unknown operation"})
                 return
             if not self.authorized():
@@ -140,6 +143,26 @@ def serve(project, port=8765, extra_workflows=None, *, source_roots=None, trace_
                 payload = json.loads(self.rfile.read(size))
                 if not isinstance(payload, dict):
                     raise ValueError("Expected a JSON object.")
+                if self.path == "/api/git-review":
+                    from .git_review import compare
+
+                    if payload.keys() - {"base", "target"}:
+                        raise ValueError("Expected a base revision and an optional target revision.")
+                    base, target = payload.get("base", "HEAD"), payload.get("target")
+                    if not isinstance(base, str) or not base.strip() or len(base) > 256:
+                        raise ValueError("Enter a base revision, such as HEAD.")
+                    if target is not None and (not isinstance(target, str) or len(target) > 256):
+                        raise ValueError("Enter a target revision or leave it blank for working changes.")
+                    report = compare(project, base.strip(), (target or "").strip() or None)
+                    if runs is not None and report["changes"]:
+                        from .review_evidence import attach_evidence
+
+                        try:
+                            attach_evidence(report, runs)
+                        except (OSError, ValueError, RuntimeError):
+                            report["evidenceNote"] = "Local run history could not be read."
+                    self.reply(200, report)
+                    return
                 if self.path == "/api/trace":
                     try:
                         trace = langfuse.fetch_trace(payload.get("id"))

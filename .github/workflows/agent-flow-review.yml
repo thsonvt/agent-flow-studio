@@ -1,0 +1,26 @@
+name: Agent flow review
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the reviewer from the base commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+
+      - name: Explain first-run setup
+        if: hashFiles('action.yml') == '' || hashFiles('agent_flow_studio/review.py') == ''
+        run: |
+          echo "Agent flow review will run after the reviewer lands on the base branch." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Review agent flow changes
+        if: hashFiles('action.yml') != '' && hashFiles('agent_flow_studio/review.py') != ''
+        uses: ./

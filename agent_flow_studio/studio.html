@@ -87,6 +87,15 @@ summary{cursor:pointer;font-weight:650;font-size:13px}.file-line{font:11px/1.5 u
 </div>
 <p id="trace-status" role="status"></p>
 <ol id="trace-steps" aria-label="Observed steps in start order" hidden></ol>
+</details>
+<details id="git-review" hidden><summary>Git changes</summary>
+<form id="git-review-form">
+<label class="edit-field" for="git-base">Base revision<input id="git-base" value="HEAD" required spellcheck="false" autocomplete="off"></label>
+<label class="edit-field" for="git-target">Target revision<input id="git-target" placeholder="Working tree" spellcheck="false" autocomplete="off"></label>
+<button class="sync-button" type="submit">Compare routes</button>
+</form>
+<p id="git-review-status" role="status"></p>
+<div id="git-review-results"></div>
 </details></div><div class="surface"><div class="connections" id="graph"></div></div></section>
 <div class="pane-divider" id="inspector-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Inspector width" aria-controls="component-inspector" title="Drag to resize the inspector, or use the arrow keys"></div>
 <aside id="component-inspector" class="inspector" aria-label="Component inspector"><div class="inspector-top"><span class="panel-label">Inspector</span><div class="identity" id="identity"></div></div><div class="inspector-body" id="details"></div></aside>
@@ -99,6 +108,7 @@ window.AGENT_FLOW_TOKEN = studioConfig.token;
 <script>/*__EDITOR_SCRIPT__*/</script>
 <script>/*__TRACE_SCRIPT__*/</script>
 <script>/*__TRACE_VIEW_SCRIPT__*/</script>
+<script>/*__GIT_REVIEW_SCRIPT__*/</script>
 <script type="application/json" id="agent-data">__AGENT_DATA__</script>
 <script>
 'use strict';
@@ -445,6 +455,7 @@ function installPanes() {
 }
 installPanes();
 installRunTrace();
+if (studioConfig.gitReview) installGitReview();
 document.querySelector('.surface').addEventListener('click', event => {
   if (event.button === 0 && event.target.matches('.surface, #graph, .flow-lines, .flow-lines > g')) {
     document.querySelector('.layout').classList.add('inspector-closed');

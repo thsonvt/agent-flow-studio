@@ -1,0 +1,26 @@
+name: Review agent flow changes
+description: Report configured agent routes added or removed by a pull request
+inputs:
+  project:
+    description: Project directory or notebook relative to the repository root
+    default: "."
+runs:
+  using: composite
+  steps:
+    - name: Compare configured agent routes
+      shell: bash
+      env:
+        STUDIO_DIR: ${{ github.action_path }}
+        PROJECT_PATH: ${{ inputs.project }}
+        PR_BASE: ${{ github.event.pull_request.base.sha }}
+        PR_HEAD: ${{ github.event.pull_request.head.sha }}
+      run: |
+        if [[ ! "$PR_BASE" =~ ^[a-fA-F0-9]{40}$ || ! "$PR_HEAD" =~ ^[a-fA-F0-9]{40}$ ]]; then
+          echo "Agent flow review requires a pull request event." >&2
+          exit 2
+        fi
+        git -C "$GITHUB_WORKSPACE" fetch --no-tags --no-recurse-submodules origin "$PR_HEAD"
+        base=$(git -C "$GITHUB_WORKSPACE" merge-base "$PR_BASE" "$PR_HEAD")
+        cd -- "$STUDIO_DIR"
+        python3 -ES -m agent_flow_studio.review "$GITHUB_WORKSPACE/$PROJECT_PATH" \
+          --base "$base" --target "$PR_HEAD" >> "$GITHUB_STEP_SUMMARY"

@@ -47,7 +47,7 @@ def parse_notebook_cell(source, filename):
             lines[i] = lines[i][:len(lines[i]) - len(lines[i].lstrip())] + "pass"
 
 
-def notebook_source(path, notebook):
+def notebook_source(path, notebook, *, strict=False):
     if not isinstance(notebook, dict) or not isinstance(notebook.get("cells"), list):
         raise ValueError("Expected a notebook with a cells array.")
     metadata = notebook.get("metadata", {})
@@ -69,6 +69,8 @@ def notebook_source(path, notebook):
         if isinstance(source, list) and all(isinstance(s, str) for s in source):
             source = "".join(source)
         if not isinstance(source, str):
+            if strict:
+                raise ValueError(f"Cell {cell_number} has invalid source.")
             print(f"Skipped {path.name} cell {cell_number}: invalid source", file=sys.stderr)
             continue
         source = source.replace("\r\n", "\n").replace("\r", "\n")
@@ -77,6 +79,8 @@ def notebook_source(path, notebook):
         try:
             parsed = parse_notebook_cell(source, f"{path.name} cell {cell_number}")
         except SyntaxError as error:
+            if strict:
+                raise ValueError(f"Cell {cell_number}: {error.msg}") from error
             print(f"Skipped {path.name} cell {cell_number}: {error}", file=sys.stderr)
             continue
         ast.increment_lineno(parsed, len(locations))
@@ -87,14 +91,14 @@ def notebook_source(path, notebook):
 
 
 class Module:
-    def __init__(self, project, path):
+    def __init__(self, project, path, *, strict=False):
         self.path = path
         self.relative = path.relative_to(project).as_posix()
         self.cell_lines = None
         if path.suffix == ".ipynb":
             raw = path.read_bytes()
             self.revision = hashlib.sha256(raw).hexdigest()
-            self.text, self.tree, self.cell_lines = notebook_source(path, json.loads(raw.decode("utf-8-sig")))
+            self.text, self.tree, self.cell_lines = notebook_source(path, json.loads(raw.decode("utf-8-sig")), strict=strict)
         else:
             with tokenize.open(path) as stream:
                 self.text = stream.read()
@@ -177,8 +181,9 @@ class Module:
 
 
 class Project:
-    def __init__(self, root):
+    def __init__(self, root, *, review=False):
         self.root = root.resolve()
+        self.review = review
         self.modules = {}
 
     def load(self, path):
@@ -186,8 +191,10 @@ class Project:
             self.modules[path] = None
             if path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(self.root):
                 try:
-                    self.modules[path] = Module(self.root, path)
+                    self.modules[path] = Module(self.root, path, strict=self.review)
                 except (SyntaxError, OSError, ValueError) as error:
+                    if self.review:
+                        raise ValueError(f"Could not analyze {path.relative_to(self.root)}: {error}") from error
                     print(f"Skipped {path.relative_to(self.root)}: {error}", file=sys.stderr)
         return self.modules[path]
 
@@ -274,6 +281,10 @@ def graph(project, module, covered):
         scope = home.scope(call)
         if isinstance(scope, FUNCTION):
             text["builder"] = scope.name
+        if project.review:
+            _, resolved_name = project.resolve(home, config.get("name") or arguments(call))
+            if not isinstance(resolved_name, ast.Constant) or not isinstance(resolved_name.value, str):
+                text["unresolved"] = True
         node(home, call, "agent", name, description="", model_editable=editable, **text)
         attachments = {field: expr for field, expr in config.items() if field in RELATIONS}
         for kw in call.keywords:
@@ -320,6 +331,15 @@ def graph(project, module, covered):
                         edge(key, ref, kind, label)
         return key
 
+    def tool_alias(home, expression):
+        _, configured = project.resolve(home, expression)
+        if isinstance(configured, ast.Constant) and configured.value is None:
+            return {}
+        alias = {"tool_name": project.display(home, expression)}
+        if project.review and not (isinstance(configured, ast.Constant) and isinstance(configured.value, str)):
+            alias["unresolved_tool_name"] = True
+        return alias
+
     def connect(key, owner, item, kind, label):
         home, value = project.resolve(owner, item)
         extra = {}
@@ -334,9 +354,10 @@ def graph(project, module, covered):
                 home, value = project.resolve(home, cfg.get("agent") or arguments(value))
             elif kind == "tool" and isinstance(value.func, ast.Attribute) and value.func.attr == "as_tool":
                 kind, label = "agent_as_tool", "Calls agent as tool"
-                for prop, field in (("tool_name", "tool_name"), ("description", "tool_description")):
-                    if field in cfg:
-                        extra[prop] = project.display(home, cfg[field])
+                if "tool_name" in cfg:
+                    extra.update(tool_alias(home, cfg["tool_name"]))
+                if "tool_description" in cfg:
+                    extra["description"] = project.display(home, cfg["tool_description"])
                 home, value = project.resolve(home, value.func.value)
         if value in home.agents:
             dest = agent(home, value)
@@ -371,12 +392,21 @@ def graph(project, module, covered):
                         if target in check_home.agents:
                             edge(dest, agent(check_home, target), "evaluates", "Runs evaluator")
             else:
-                dest = node(owner, item, "guardrail", ast.unparse(item), description="Guardrail implementation is resolved at runtime.")
+                dest = node(owner, item, "guardrail", ast.unparse(item), unresolved=True,
+                            description="Guardrail implementation is resolved at runtime.")
         elif kind == "tool" and isinstance(value, FUNCTION):
+            if project.review:
+                for decorator in value.decorator_list:
+                    if isinstance(decorator, ast.Call) and home.sdk_name(decorator.func) == "function_tool":
+                        override = fields(decorator).get("name_override")
+                        if override is not None:
+                            extra.update(tool_alias(home, override))
             dest = node(home, value, "tool", value.name, description=ast.get_docstring(value) or "")
         else:
             dest = node(owner, item, "reference", ast.unparse(item), description="Declared reference. Its implementation could not be resolved from this source.")
         if key is not None:
+            if project.review:
+                extra["registration_source"] = owner.source(item)
             edge(key, dest, kind, label, **extra)
         return dest
 
@@ -418,13 +448,13 @@ def source_paths(search_root):
                 yield Path(directory, name)
 
 
-def discover(project: Path, covered=None, *, directory=None):
+def discover(project: Path, covered=None, *, directory=None, review=False):
     project = Path(project)
     if project.is_file():
-        index = Project(project.parent)
+        index = Project(project.parent, review=review)
         search_root = index.root / project.name
     else:
-        index = Project(project)
+        index = Project(project, review=review)
         search_root = index.root
     if directory is not None:
         search_root = Path(directory).resolve()
