@@ -45,7 +45,25 @@ python -m agent_flow_studio.review examples/support --base HEAD~1 --target HEAD 
 
 Add `--trace-dir /path/to/local-runs` to include evidence from local SDK run files. Add `--fail-on-removal` to return exit status 1 when a resolved route is removed. An invalid revision or analysis error returns status 2.
 
-The [pull request workflow](.github/workflows/agent-flow-review.yml) writes the comparison to the GitHub Actions job summary. It reads source from the proposed revision without importing the proposed Python. A removal is advisory by default. To use the [same action](action.yml) in another repository, check out the PR base with full history as in the linked workflow, then use `thsonvt/agent-flow-studio@<commit-sha>` pinned to a published commit containing the action. Set its optional `project` input to the path of your agent directory or notebook.
+The [pull request workflow](.github/workflows/agent-flow-review.yml) writes the comparison to the GitHub Actions job summary. It reads source from the proposed revision without importing the proposed Python. A removal is advisory by default.
+
+To use the [same action](action.yml) in another agent repository, save this workflow as `.github/workflows/agent-flow-review.yml`. It checks out the base revision with full history and pins the reviewer to a published commit. The optional `project` input narrows the review to an agent directory or notebook.
+
+```yaml
+name: Agent flow review
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+      - uses: thsonvt/agent-flow-studio@872c1e9acfaaaeeba053cc11a5ffa5b42dc5b08c
+```
 
 ## Architecture
 
