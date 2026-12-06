@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### 2026-12-06 · Git review for agent routes
+
+- Open **Git changes** to compare two Git revisions, or compare a revision with your working tree. For each added or removed route, Studio shows the workflow variant, the caller, the destination, and the Python source location. Removed routes point to the base revision.
+- Inspect the commit and author that introduced a route change when Git history supports attribution. Studio labels uncommitted changes and flags cases where it cannot identify an author.
+- For direct tool calls and handoffs, open a matching local run to see the recorded steps. Studio searches the latest 100 completed runs and matches on workflow, variant, caller, and destination. A match shows that the route ran at least once. It does not establish test coverage for the compared commit.
+- Run the same review from the CLI as Markdown or JSON. The reusable GitHub Action adds a route-change summary to pull requests. Removals are advisory by default, and the CLI supports `--fail-on-removal` for teams that want a failing check.
+
+[Usage and examples](README.md#review-a-change-to-an-agent-workflow) · [GitHub Action](action.yml)
+
 ### 2026-12-06 · Live Slack runs and conversation memory
 
 - Follow a Slack request on the Python graph as it runs. Each Slack reply includes a trace ID. Match its last eight characters in **Local runs** to inspect the agents, handoffs, and tools for that turn.
