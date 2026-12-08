@@ -1,4 +1,4 @@
-"""Local UI for inspecting and editing OpenAI Agents SDK source files."""
+"""Inspect OpenAI Agents SDK and LangChain Deep Agents workflows from Python source."""
 
 import argparse
 import json

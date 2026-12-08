@@ -1,1 +1,1 @@
-"""A local visual editor for OpenAI Agents SDK projects."""
+"""Explore Python workflows built with OpenAI Agents SDK or LangChain Deep Agents."""

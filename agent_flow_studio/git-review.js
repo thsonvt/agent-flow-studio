@@ -1,5 +1,5 @@
 function currentReviewRoute(workflows, change) {
-  const workflow = workflows.find(w => w.id === 'source:' + change.workflow);
+  const workflow = workflows.find(w => w.id === (change.workflowId || 'source:' + change.workflow));
   if (!workflow) return null;
   const view = change.variant ? workflow.variants?.find(v => v.name === change.variant) : workflow;
   if (!view) return null;

@@ -76,6 +76,18 @@ root = Agent(name='Root', tools=[lookup, other])
         self.assertEqual(len(routes), 2)
         self.assertTrue(all(not route["traceMatchable"] for route in routes.values()))
 
+    def test_deep_agent_and_openai_tool_routes_keep_separate_identities(self):
+        self.flow.write_text("""from agents import Agent
+from deepagents import create_deep_agent
+def lookup(): pass
+primary = Agent(name="Research", tools=[lookup])
+harness = create_deep_agent(name="Research", tools=[lookup])
+""")
+        routes, warnings = collect_routes(self.root)
+        self.assertFalse(warnings)
+        self.assertEqual({row["workflowId"]: row["traceMatchable"] for row in routes.values()},
+                         {"source:flow.py": True, "deepagents:flow.py": False})
+
     def test_support_variants_and_notebook_sources(self):
         sample = Path(__file__).resolve().parents[1] / "examples" / "support"
         routes, _ = collect_routes(sample)

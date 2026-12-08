@@ -86,7 +86,7 @@
   window.agentModelPicker = function(node) {
     const label = element('label', 'card-model', 'Model');
     const original = node.model ?? '';
-    if (!window.AGENT_FLOW_LIVE || node.model_editable === false ||
+    if (!window.AGENT_FLOW_LIVE || isDeepAgentFlow(flow) || node.model_editable === false ||
         (studioConfig.notebook && node.source?.path !== studioConfig.notebook)) {
       label.append(element('span', '', original || 'SDK default'));
       return label;
@@ -144,17 +144,13 @@
     const oldFlow=flow?.id, oldVariant=flow?.variant;
     workflows=catalog.workflows;
     const select=document.getElementById('workflow');
-    select.replaceChildren(...workflows.map(w=>new Option(w.label,w.id)));
+    select.replaceChildren(...workflows.map(workflowOption));
     select.disabled=!workflows.length;
     document.getElementById('search').disabled=!workflows.length;
     if(!workflows.length) {
-      document.getElementById('variant-field').hidden=true;
-      mapObserver?.disconnect(); flow=null; nodes=new Map(); selected=null;
-      resetRunTrace();
-      for(const id of ['graph','inventory','identity','details','legend','count']) document.getElementById(id).replaceChildren();
-      document.getElementById('map-title').textContent='No agent declarations found';
+      showEmptyWorkflow();
     } else {
-      const next=workflows.find(w=>w.id===oldFlow) || workflows[0];
+      const next=workflows.find(w=>w.id===oldFlow) || defaultWorkflow();
       document.getElementById('map-title').textContent='Relationship map';
       setWorkflow(next.id,next.id===oldFlow ? oldVariant : undefined);
       const candidates=flow.nodes.filter(n=>n.source?.path===oldNode?.source?.path && n.source?.cell===oldNode?.source?.cell &&

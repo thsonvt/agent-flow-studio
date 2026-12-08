@@ -16,6 +16,8 @@ test('navigate only to a unique route in the compared workflow and variant', () 
     kind: 'handoff', toolName: ''};
   const match = overrides => currentReviewRoute([workflow], {...change, ...overrides});
   assert.equal(match({}).edge, edge);
+  const deep = {...workflow, id: 'deepagents:router.py'};
+  assert.equal(currentReviewRoute([workflow, deep], {...change, workflowId: deep.id}).workflow, deep);
   assert.equal(match({variant: ''}).edge, edge);
   for (const overrides of [{variant: 'BASELINE'}, {variant: 'missing'}, {workflow: 'other.py'},
     {fromBuilder: 'another_builder'}, {toPath: 'other.py'}, {kind: 'agent_as_tool'}, {toolName: 'alias'}]) {

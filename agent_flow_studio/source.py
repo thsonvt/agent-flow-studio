@@ -1,4 +1,4 @@
-"""Read OpenAI Agents SDK declarations as syntax. Inspected projects are never imported."""
+"""Read agent declarations as syntax. Inspected projects are never imported."""
 
 import ast
 import hashlib
@@ -9,6 +9,7 @@ import sys
 import tokenize
 from pathlib import Path
 
+from .deep_agents import deep_graph
 from .variants import variants
 
 SKIP = {"node_modules", "venv", "env", "__pycache__", "site-packages", "build", "dist"}
@@ -20,6 +21,8 @@ RELATIONS = {
     "input_guardrails": ("input_guardrail", "Checks input"),
     "output_guardrails": ("output_guardrail", "Checks output"),
 }
+COLLECTION_MUTATORS = {"append", "extend", "insert", "remove", "pop", "clear", "update", "popitem",
+                       "setdefault", "sort", "reverse"}
 
 
 def fields(call):
@@ -105,20 +108,36 @@ class Module:
             self.tree = ast.parse(self.text, filename=self.relative)
         self.parents = {child: node for node in ast.walk(self.tree) for child in ast.iter_child_nodes(node)}
         self.bindings = {}
+        self.collection_writes = {}
         self.sdk = {}
         self.imports = {}
+        self.import_names = {}
         self.updates = []
         self.calls = []
         for node in sorted(ast.walk(self.tree), key=lambda n: getattr(n, "lineno", 0)):
+            mutated = None
+            if isinstance(node, ast.AugAssign):
+                mutated = node.target
+            elif isinstance(node, ast.Subscript) and isinstance(node.ctx, (ast.Store, ast.Del)):
+                mutated = node.value
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in COLLECTION_MUTATORS:
+                mutated = node.func.value
+            if isinstance(mutated, ast.Name):
+                self.collection_writes.setdefault((self.scope(node), mutated.id), []).append(node.lineno)
             if isinstance(node, ast.ImportFrom):
                 for alias in node.names:
                     name = alias.asname or alias.name
+                    qualified = "." * node.level + (node.module or "") + "." + alias.name
+                    self.import_names.setdefault((self.scope(node), name), []).append((node, qualified))
                     if node.module in ("agents", "agents.agent") and not node.level:
                         self.sdk[name] = alias.name
                     else:
                         self.imports[name] = (node, alias.name)
             elif isinstance(node, ast.Import):
                 for alias in node.names:
+                    name = alias.asname or alias.name.split(".")[0]
+                    qualified = alias.name if alias.asname else name
+                    self.import_names.setdefault((self.scope(node), name), []).append((node, qualified))
                     if alias.name == "agents":
                         self.sdk[alias.asname or alias.name] = ""
             elif isinstance(node, FUNCTION):
@@ -148,14 +167,23 @@ class Module:
     def bind(self, node, name, value):
         self.bindings.setdefault((self.scope(node), name), []).append(value)
 
-    def lookup(self, node):
+    def lookup(self, node, *, certain=False):
         scope = self.scope(node)
         line = node.lineno
         while True:
             values = self.bindings.get((scope, node.id), ())
             for value in reversed(values):
                 if value.lineno <= line:
+                    if certain:
+                        stmt = value if isinstance(value, FUNCTION) else self.parents[value]
+                        if self.parents.get(stmt) is not scope:
+                            return node  # A branch or loop controls this binding.
+                        if any(value.lineno <= write <= line for write in self.collection_writes.get((scope, node.id), ())):
+                            return node
                     return value
+            if certain and (values or isinstance(scope, FUNCTION) and any(
+                    isinstance(arg, ast.arg) and arg.arg == node.id for arg in ast.walk(scope.args))):
+                return node
             if scope is self.tree:
                 return None
             scope = self.scope(scope)
@@ -220,29 +248,29 @@ class Project:
                         return imported, values[0]
         return None
 
-    def resolve(self, module, expression, seen=frozenset()):
+    def resolve(self, module, expression, seen=frozenset(), *, certain=False):
         if expression is None or expression in seen:
             return module, expression
         seen = seen | {expression}
         if isinstance(expression, ast.Name):
-            bound = module.lookup(expression)
+            bound = module.lookup(expression, certain=certain)
             target = (module, bound) if bound else self.imported(module, expression.id)
             if target:
-                return self.resolve(*target, seen)
+                return self.resolve(*target, seen, certain=certain)
         if isinstance(expression, ast.Call) and isinstance(expression.func, ast.Name):
             # Follow simple no-argument factories. Calls with configuration require runtime context.
             if not expression.args and not expression.keywords:
-                home, fn = self.resolve(module, expression.func, seen)
-                if isinstance(fn, FUNCTION):
+                home, fn = self.resolve(module, expression.func, seen, certain=certain)
+                if isinstance(fn, FUNCTION) and (not certain or not fn.decorator_list):
                     returns = [n for n in ast.walk(fn) if isinstance(n, ast.Return) and home.scope(n) is fn]
                     if len(returns) == 1 and returns[0] in fn.body:
-                        return self.resolve(home, returns[0].value, seen)
+                        return self.resolve(home, returns[0].value, seen, certain=certain)
         return module, expression
 
-    def display(self, module, expression):
+    def display(self, module, expression, *, certain=False):
         if expression is None:
             return ""
-        _, value = self.resolve(module, expression)
+        _, value = self.resolve(module, expression, certain=certain)
         if isinstance(value, ast.Constant) and isinstance(value.value, str):
             return value.value
         return ast.unparse(expression)
@@ -467,4 +495,7 @@ def discover(project: Path, covered=None, *, directory=None, review=False):
             flow = graph(index, module, covered or set())
             if flow:
                 workflows.append(flow)
+            deep = deep_graph(index, module, covered or set())
+            if deep:
+                workflows.append(deep)
     return workflows

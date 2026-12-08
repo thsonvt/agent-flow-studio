@@ -16,6 +16,8 @@ def collect_routes(project: Path):
     warnings = set()
     for flow in discover(project, review=True):
         workflow = flow["label"]
+        if flow.get("framework"):
+            workflow += f" · {flow['framework']}"
         nodes = {node["id"]: node for node in flow["nodes"]}
         views = flow["variants"] or [{"name": "", "nodes": nodes.keys(), "edges": flow["edges"]}]
         for view in views:
@@ -50,17 +52,18 @@ def collect_routes(project: Path):
                     continue
 
                 tool_name = edge.get("tool_name", "")
-                key = (workflow, variant, origin, kind, destination, tool_name)
+                key = (flow["id"], variant, origin, kind, destination, tool_name)
                 location = edge.get("registration_source", caller["source"])
                 trace_matchable = (
-                    not dynamic and names["agent", caller["name"]] == 1 and names[target["kind"], target["name"]] == 1
+                    flow["id"].startswith("source:") and not dynamic
+                    and names["agent", caller["name"]] == 1 and names[target["kind"], target["name"]] == 1
                     and (kind == "handoff" or (
                         kind == "tool" and calls[caller["id"], target["name"]] == 1
                         and (not tool_name or tool_name == target["name"])
                     ))
                 )
                 routes[key] = {
-                    "workflow": workflow, "variant": variant, "kind": kind,
+                    "workflow": workflow, "workflowId": flow["id"], "variant": variant, "kind": kind,
                     "from": caller["name"], "to": target["name"],
                     "fromBuilder": origin[1], "toBuilder": destination[1],
                     "fromPath": origin[0], "toPath": destination[0], "toolName": tool_name,

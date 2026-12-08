@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 2026-12-08 · Inspect LangChain Deep Agents
+
+- Open a Deep Agents project or notebook with `afs`. Follow **Delegates to** from the main agent to a configured specialist and inspect its prompt, model, tools, and Python source.
+
 ### 2026-12-06 · Git review for agent routes
 
 - Open **Git changes** to compare two Git revisions, or compare a revision with your working tree. For each added or removed route, Studio shows the workflow variant, the caller, the destination, and the Python source location. Removed routes point to the base revision.

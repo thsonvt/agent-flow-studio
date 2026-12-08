@@ -1,27 +1,28 @@
 # Agent Flow Studio
 
-Agent Flow Studio turns an OpenAI Agents SDK Python project into an interactive workflow map. Overlay a recorded run to see which agent called each tool, follow a handoff to its Python definition, or preview a configuration edit.
+Agent Flow Studio maps Python projects built with the OpenAI Agents SDK or LangChain Deep Agents. Follow a tool call, handoff, or subagent delegation to its Python source. OpenAI Agents SDK workflows also support configuration edits and recorded runs.
 
 ![Step 9 of a recorded support run highlights OrdersAgent calling lookup_order. The inspector identifies the caller and duration.](docs/run-trace.png)
 
 ## Run locally
 
-With Python 3.10 or newer, clone the standalone repository and start the included support workflow.
+With Python 3.10 or newer and `uv`, install the `afs` command and open the included support workflow.
 
 ```sh
 git clone https://github.com/thsonvt/agent-flow-studio.git
 cd agent-flow-studio
-python -m agent_flow_studio examples/support
+uv tool install --editable .
+afs examples/support
 ```
 
 Open [Agent Flow Studio on localhost](http://127.0.0.1:8765). The studio reads Python source on your computer. Exploring and editing Python source work offline without an API key or the SDK. The live model picker uses the internet to fetch model availability and OpenAI’s descriptions.
 
-To open your own project, replace `examples/support` with its directory. Use `--port` to select another local port. To install the command into an existing Python environment, run `python -m pip install .` and then `agent-flow-studio /path/to/project`.
+Run `afs .` in any project directory, or pass its path. Use `--port` to select another local port. To install `afs` in an existing Python environment, run `python -m pip install .` from this checkout. The full command name `agent-flow-studio` also works.
 
 To inspect a Python Jupyter notebook directly, pass its path:
 
 ```sh
-python -m agent_flow_studio dispute_agent.ipynb
+afs dispute_agent.ipynb
 ```
 
 Directory scans also discover `.ipynb` files alongside `.py` files. Studio reads saved code cells in document order without starting a kernel. Select an agent or tool to see its notebook cell and line. Use the **Model** dropdown on an agent card to save a model change directly to that cell. For instructions, handoffs, or models computed in code, edit and save the notebook in Jupyter and click **Refresh from source**. Restart or rerun the relevant cells yourself to use the new model in an already-running kernel.
@@ -132,7 +133,7 @@ python -c "import duckdb; db = duckdb.connect('traces.duckdb', read_only=True); 
 
 ### Try the offline recording
 
-1. Start `python -m agent_flow_studio examples/support`. Choose **router.py** under **Workflow** and **TRIAGE** under **Run variant**.
+1. Start `afs examples/support`. Choose **router.py** under **Workflow** and **TRIAGE** under **Run variant**.
 2. Open **Run trace**, click **Import trace JSON**, and select [examples/support-trace.json](examples/support-trace.json). This file records a real SDK run with a scripted model and the bundled order lookup tool. You can inspect it offline.
 3. Select **lookup_order** in the timeline. Its caller is **OrdersAgent**. The highlighted connection shows the call on the Python map. Select **handoff to OrdersAgent** to see how **CentralSupport** transferred the request. **ComplaintsAgent** was available in Python and received no call in this run.
 
@@ -166,11 +167,13 @@ To start emitting Langfuse traces from an OpenAI Agents application, follow the 
 2. Choose **Configure agent** and change the instructions. Handoffs determine which agents it can transfer to. The instructions describe when the model should choose a transfer.
 3. Click **Sync with Python** to preview the edit, then click it again to save and rebuild the diagram. With no pending edit, the same button rescans Python immediately. Run `git diff -- examples/support/router.py` to see the change. If someone edits the file during your session, refresh and review the new version before saving.
 
-Each agent card shows its Python model. Choosing a model in the dropdown saves that field immediately to the agent’s Python declaration. Instruction and handoff edits keep their separate preview and save step. **SDK default** lets the SDK choose the model. Studio loads OpenAI’s public model index on opening, or your project’s model list when the server has `OPENAI_API_KEY`. **Refresh models** fetches the list again. The catalog includes specialized models whose supported endpoints and tools vary. [OpenAI model catalog](https://developers.openai.com/api/docs/models/all) · [Models API](https://developers.openai.com/api/reference/resources/models/methods/list)
+In an OpenAI Agents SDK workflow, choosing a model in the dropdown saves that field immediately to the agent’s Python declaration. Instruction and handoff edits keep their separate preview and save step. **SDK default** lets the SDK choose the model. Opening an OpenAI workflow loads the public model index, or your project’s model list when the server has `OPENAI_API_KEY`. **Refresh models** fetches the list again. The catalog includes specialized models whose supported endpoints and tools vary. [OpenAI model catalog](https://developers.openai.com/api/docs/models/all) · [Models API](https://developers.openai.com/api/reference/resources/models/methods/list)
 
 The panel button beside the Studio title collapses or expands navigation. Drag the right edge of the navigation to give long agent names more room. On desktop, drag the inspector’s left edge to adjust its width independently. Keyboard users can focus the divider and use the arrow keys. Studio remembers both settings in this browser. Click empty canvas space to close the inspector. Select a component to reopen it.
 
 ## Source support
+
+For **LangChain Deep Agents**, run `afs .` in the project directory and select the Python file or notebook that calls `create_deep_agent(...)`. Follow **Delegates to** to inspect a specialist declared in `subagents=`, including dictionaries returned by simple helper functions. The inspector shows the declared model, system prompt, tools, and source. Collections chosen at runtime appear as Python references. To change a Deep Agent, edit its source and click **Refresh from source**. [LangChain subagent configuration](https://docs.langchain.com/oss/python/deepagents/subagents)
 
 The studio recognizes explicit Python `Agent(...)` declarations from the OpenAI Agents SDK. The example uses literal names, instructions, handoff descriptions, and local agent variables as handoff targets. These forms support visual editing. Source expressions built dynamically, imported definitions, and other Python logic can require inspection in the original file. Each displayed component includes its source location. The map describes configured relationships. A model run determines which available route it actually takes.
 

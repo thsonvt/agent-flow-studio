@@ -140,6 +140,7 @@ const kinds={agent:'Agent',tool:'Tool',guardrail:'Guardrail',reference:'Referenc
 function isEntry(node) { return node.kind==='agent' && node.id===flow.root && flow.has_entry!==false; }
 const terms={
   handoff:['Hands off to','Receives handoff from'],
+  subagent:['Delegates to','Receives tasks from'],
   agent_as_tool:['Calls agent as tool','Called as a tool by'],
   tool:['Calls tool','Called by'],
   input_guardrail:['Checks input with','Checks input for'],
@@ -147,11 +148,32 @@ const terms={
   evaluates:['Uses evaluator','Evaluates for']
 };
 let flow, selected, nodes;
+function isDeepAgentFlow(workflow) { return workflow?.framework === 'LangChain Deep Agents'; }
+function frameworkName(workflow) { return workflow.framework || 'OpenAI Agents SDK'; }
+function workflowOption(workflow) {
+  const sharedLabel=workflows.some(w=>w.id!==workflow.id && w.label===workflow.label);
+  return new Option(sharedLabel ? workflow.label+' · '+frameworkName(workflow) : workflow.label,workflow.id);
+}
+function defaultWorkflow() {
+  const first=workflows[0];
+  if(!studioConfig.notebook && isDeepAgentFlow(first) && first.label.endsWith('.ipynb')) {
+    return workflows.find(w=>isDeepAgentFlow(w) && w.label.endsWith('.py')) || first;
+  }
+  return first;
+}
+function updateFramework(workflow) {
+  $('platform').replaceChildren(icon('code'), workflow ? frameworkName(workflow)+' · Python' : 'Python');
+  const catalog=$('model-catalog');
+  catalog.hidden=!window.AGENT_FLOW_LIVE || !workflow || isDeepAgentFlow(workflow);
+  if(!catalog.hidden && !$('model-catalog-status').textContent) refreshModels();
+}
 function definitionQualifier(node) {
   if (flow.variant || node.kind!=='agent' || !flow.nodes.some(n=>n.id!==node.id && n.name===node.name && n.kind===node.kind)) return '';
   const sharedBuilder=flow.nodes.some(n=>n.id!==node.id && n.kind===node.kind && n.name===node.name && n.builder===node.builder);
   if(node.builder && !sharedBuilder) return node.builder;
-  return [node.builder,node.source?.line && 'Line '+node.source.line].filter(Boolean).join(' · ');
+  const source=node.source;
+  const location=source?.cell ? `Cell ${source.cell}, line ${source.line}` : source?.line && 'Line '+source.line;
+  return [node.builder,location].filter(Boolean).join(' · ');
 }
 function connections(id) {
   return flow.edges.filter(edge=>edge.from===id || edge.to===id).map(edge=>{
@@ -164,7 +186,7 @@ function pick(id,focusHeading=false) {
   document.querySelector('.layout').classList.remove('inspector-closed');
   if (!(wasClosed && selected===id && focusHeading)) {
     selected=id;
-    $('sync').textContent=studioConfig.notebook || nodes.get(id).source?.cell ? 'Refresh from source' : 'Sync with Python';
+    $('sync').textContent=isDeepAgentFlow(flow) || studioConfig.notebook || nodes.get(id).source?.cell ? 'Refresh from source' : 'Sync with Python';
     renderInventory(); renderGraph(); renderDetails();
   }
   try { history.replaceState({...history.state,studioView:{id:flow.id,variant:flow.variant,node:id}},''); } catch {}
@@ -238,6 +260,7 @@ function edgeCaption({from,to,kind,label}) {
   const qualifier=definitionQualifier(origin);
   const control={
     handoff:`${target} takes over the conversation from ${source}.`,
+    subagent:`${source} can delegate a task to ${target} and use the result.`,
     agent_as_tool:`${target} returns its result to ${source}, which continues the conversation.`,
     tool:`${target} returns a tool result to ${source}.`,
     input_guardrail:label==='Checks input before' ? `${source} checks the input before ${target} starts.` :
@@ -277,7 +300,7 @@ function renderGraph() {
     for(const edge of edges.filter(edge=>edge.to===id)) wrapper.append(edgeCaption(edge));
     decorateTraceNode(id,copy);
     card.append(mark(node.kind),copy); card.onclick=()=>pick(id,true); wrapper.append(card);
-    if(node.kind==='agent') wrapper.append(agentModelPicker(node));
+    if(node.kind==='agent' && (!isDeepAgentFlow(flow) || node.model)) wrapper.append(agentModelPicker(node));
     graph.append(wrapper); cards.set(id,wrapper);
   }
   function draw() {
@@ -324,7 +347,7 @@ function renderDetails() {
   if(node.builder) label.append(el('span','builder-name',node.builder));
   identity.append(mark(node.kind),label);
   renderTraceInspector(node.id);
-  renderAgentEditor(node, flow, details);
+  if(!isDeepAgentFlow(flow)) renderAgentEditor(node, flow, details);
   function section(title) { const block=el('section','detail'); block.append(el('h3','',title)); details.append(block); return block; }
   function paragraph(title,value) { if(value) section(title).append(el('p','',value)); }
   paragraph('Handoff description',node.handoff_description);
@@ -373,6 +396,7 @@ function setWorkflow(id,variantName) {
   }
   $('workflow').value=id;
   flow={...overview,variant:select.value};
+  updateFramework(flow);
   if(variant) {
     const visible=new Set(variant.nodes);
     flow.nodes=overview.nodes.filter(n=>visible.has(n.id));
@@ -389,6 +413,18 @@ function setWorkflow(id,variantName) {
   }
   pick(nodes.has(flow.root)?flow.root:flow.nodes[0].id);
 
+}
+function showEmptyWorkflow() {
+  flow=null; nodes=new Map(); selected=null;
+  mapObserver?.disconnect();
+  resetRunTrace();
+  updateFramework(null);
+  $('workflow').disabled=true;
+  $('search').disabled=true;
+  $('variant-field').hidden=true;
+  for(const id of ['inventory','identity','details','legend','count']) $(id).replaceChildren();
+  $('map-title').textContent='No agent declarations found';
+  $('graph').replaceChildren(el('p','empty','Open Python source containing an OpenAI Agents SDK Agent declaration or a LangChain Deep Agents create_deep_agent call.'));
 }
 function installPanes() {
   const layout=document.querySelector('.layout'), nav=$('workflow-nav'), toggle=$('nav-toggle'), divider=$('inspector-divider');
@@ -461,31 +497,26 @@ document.querySelector('.surface').addEventListener('click', event => {
     document.querySelector('.layout').classList.add('inspector-closed');
   }
 });
-$('brandmark').append(icon('graph')); $('platform').append(icon('code'),document.createTextNode('OpenAI Agents SDK · Python')); $('searchmark').replaceWith(icon('search'));
-for(const w of workflows) $('workflow').append(new Option(w.label,w.id));
+$('brandmark').append(icon('graph')); $('searchmark').replaceWith(icon('search'));
+$('workflow').replaceChildren(...workflows.map(workflowOption));
 $('run-variant').onchange=e=>setWorkflow(flow.id,e.target.value);
 $('workflow').onchange=e=>setWorkflow(e.target.value); $('search').oninput=renderInventory;
 if(window.AGENT_FLOW_LIVE) {
   $('sync').hidden=false;
   if(studioConfig.notebook) $('sync').textContent='Refresh from source';
   $('sync').onclick=syncWithPython;
-  $('model-catalog').hidden=false; $('refresh-models').onclick=refreshModels;
+  $('refresh-models').onclick=refreshModels;
 }
 if(workflows.length) {
   const saved=history.state?.studioView;
   const workflow=workflows.find(w=>w.id===saved?.id);
   const support = studioConfig.localTraces && projectName === 'support'
     && workflows.find(w => w.id === 'source:router.py' && w.variants?.some(v => v.name === 'TRIAGE'));
-  setWorkflow((workflow || support || workflows[0]).id, workflow ? saved.variant : support ? 'TRIAGE' : undefined);
+  setWorkflow((workflow || support || defaultWorkflow()).id, workflow ? saved.variant : support ? 'TRIAGE' : undefined);
   if(workflow && nodes.has(saved.node) && saved.node!==selected) pick(saved.node);
 }
-else {
-  $('map-title').textContent='No agent declarations found';
-  $('graph').append(el('p','empty','Open a project containing OpenAI Agents SDK Agent declarations.'));
-  $('workflow').disabled=true;
-  $('search').disabled=true;
-}
+else showEmptyWorkflow();
 </script>
-<script>restoreAgentSelection(workflows); if(window.AGENT_FLOW_LIVE) refreshModels();</script>
+<script>restoreAgentSelection(workflows);</script>
 </body>
 </html>
