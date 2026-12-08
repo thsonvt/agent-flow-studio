@@ -29,6 +29,7 @@ def render_page(project, extra_workflows=None, token=None, *, local_traces=False
     page = page.replace("/*__EDITOR_STYLE__*/", style)
     page = page.replace("/*__EDITOR_SCRIPT__*/", client)
     for marker, filename in (("/*__GIT_REVIEW_SCRIPT__*/", "git-review.js"),
+                             ("/*__HARNESS_OVERVIEW_SCRIPT__*/", "harness-overview.js"),
                              ("/*__TRACE_SCRIPT__*/", "trace.js"),
                              ("/*__TRACE_VIEW_SCRIPT__*/", "trace-view.js")):
         page = page.replace(marker, assets.joinpath(filename).read_text(encoding="utf-8"))

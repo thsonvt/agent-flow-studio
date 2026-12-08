@@ -69,7 +69,7 @@ def helper_spec(project, module, expr):
         return home, value, bindings
 
 
-def deep_graph(project, module, covered):
+def deep_graph(project, module, covered, declarations=None):
     if "deepagents" not in module.text:
         return None
     calls = [call for call in module.calls if (module.relative, call.lineno) not in covered
@@ -118,6 +118,8 @@ def deep_graph(project, module, covered):
         key = node(home, declaration, "agent", name.value if static_name else fallback, key=identity,
                    description=text("description"), model=text("model"), instructions=text("system_prompt"),
                    model_editable=False)
+        if declarations is not None:
+            declarations[key] = home, declaration
         scope = home.scope(declaration)
         if isinstance(scope, FUNCTION):
             nodes[key]["builder"] = scope.name

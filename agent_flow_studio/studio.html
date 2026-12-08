@@ -59,6 +59,27 @@ summary{cursor:pointer;font-weight:650;font-size:13px}.file-line{font:11px/1.5 u
  #nav-divider{grid-row:1/3}#inspector-divider{display:none}.inspector{grid-column:3}
 }
 .layout.nav-closed #nav-divider,.layout.inspector-closed #component-inspector,.layout.inspector-closed #inspector-divider{display:none}
+#harness-views:not([hidden]){display:inline-flex;align-items:center;flex-wrap:wrap;gap:3px;margin:0 0 16px;padding:3px;border-radius:8px;background:#eef1f7}
+#harness-views button{border:0;padding:6px 10px;border-radius:6px;background:transparent;font-size:13px;color:var(--muted)}
+#harness-views button[aria-pressed=true]{background:var(--paper);color:#293ca8;box-shadow:0 1px 3px #24334920}
+.harness-active #component-inspector,.harness-active #inspector-divider,.harness-active .surface,.harness-active #legend,.harness-active #model-catalog,.harness-active #run-trace,.harness-active #git-review,.harness-active #count{display:none}
+@media(min-width:980px){.layout.harness-active{grid-template-columns:var(--nav-track) var(--nav-grip) minmax(0,1fr)}}
+#harness-panel{margin:0 auto;width:100%;max-width:1440px;padding:20px clamp(14px,2vw,32px) 30px;container-type:inline-size}
+#harness-role-field:not([hidden]){display:inline-flex;align-items:center;gap:8px;margin:0 0 16px;color:var(--muted);font-size:13px}
+#harness-role{width:auto;max-width:100%}
+#harness-layers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;align-items:start}
+.harness-layer{padding:16px 18px;background:white;border:1px solid var(--line);border-radius:10px;overflow-wrap:anywhere}
+.harness-layer-name{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
+.harness-layer-name::before{content:"";width:8px;height:8px;border-radius:2px;background:var(--layer-color)}
+.harness-layer.context{--layer-color:#537bbe}.harness-layer.actions{--layer-color:#27885e}.harness-layer.boundaries{--layer-color:#cd745e}.harness-layer.persistence{--layer-color:#8965b5}
+.harness-layer h3{margin:3px 0 13px;font-size:17px;letter-spacing:-.025em}
+.harness-more{margin-top:12px}.harness-more>summary{width:fit-content;color:#3044bd;font-weight:550}.harness-more>article:first-of-type{margin-top:10px}
+.harness-fact+.harness-fact{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+.harness-fact h4{margin:0;font-size:14px}.harness-fact p{margin:3px 0 5px;font-size:13px}
+.harness-sources summary,.harness-note,.harness-rule{font-size:12px;color:var(--muted)}
+.harness-sources summary{width:fit-content;font-weight:500}.harness-sources ul{margin:5px 0;padding-left:18px}
+.harness-rule{display:block;text-align:left;padding:3px 0;margin-bottom:4px;color:#3044bd;text-decoration:underline;background:transparent;border:0}
+@container(max-width:650px){#harness-layers{grid-template-columns:1fr}}
 /*__EDITOR_STYLE__*/
 </style>
 </head>
@@ -72,7 +93,9 @@ summary{cursor:pointer;font-weight:650;font-size:13px}.file-line{font:11px/1.5 u
 <div id="inventory"></div>
 </nav>
 <div class="pane-divider" id="nav-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Navigation width" aria-controls="workflow-nav" title="Drag to resize navigation, or use the arrow keys"></div>
-<section class="map" aria-labelledby="map-title"><div class="map-top"><div class="title-row"><h2 id="map-title">Relationship map</h2><div class="map-actions"><span class="count" id="count"></span><button id="sync" class="sync-button" type="button" hidden>Sync with Python</button></div></div><div class="legend" id="legend"></div><div id="model-catalog" hidden><span id="model-catalog-status" role="status"></span> <button id="refresh-models" type="button">Refresh models</button></div><p id="sync-status" class="sync-status" role="status"></p>
+<section class="map" aria-labelledby="map-title"><div class="map-top">
+<div id="harness-views" role="group" aria-label="Workflow view" hidden><button type="button" id="harness-show" aria-controls="harness-panel">Harness overview</button><button type="button" id="map-show" aria-controls="graph">Relationship map</button></div>
+<div class="title-row"><h2 id="map-title" tabindex="-1">Relationship map</h2><div class="map-actions"><span class="count" id="count"></span><button id="sync" class="sync-button" type="button" hidden>Sync with Python</button></div></div><div class="legend" id="legend"></div><div id="model-catalog" hidden><span id="model-catalog-status" role="status"></span> <button id="refresh-models" type="button">Refresh models</button></div><p id="sync-status" class="sync-status" role="status"></p>
 <details id="run-trace"><summary>Run trace <span id="trace-summary"></span></summary>
 <div id="local-run-controls" hidden>
 <label for="local-run-select">Local runs</label>
@@ -96,7 +119,12 @@ summary{cursor:pointer;font-weight:650;font-size:13px}.file-line{font:11px/1.5 u
 </form>
 <p id="git-review-status" role="status"></p>
 <div id="git-review-results"></div>
-</details></div><div class="surface"><div class="connections" id="graph"></div></div></section>
+</details></div>
+<section id="harness-panel" aria-label="Harness overview" hidden>
+<label id="harness-role-field" hidden>Employee role<select class="workflow-picker" id="harness-role"></select></label>
+<div id="harness-layers"></div>
+</section>
+<div class="surface"><div class="connections" id="graph"></div></div></section>
 <div class="pane-divider" id="inspector-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Inspector width" aria-controls="component-inspector" title="Drag to resize the inspector, or use the arrow keys"></div>
 <aside id="component-inspector" class="inspector" aria-label="Component inspector"><div class="inspector-top"><span class="panel-label">Inspector</span><div class="identity" id="identity"></div></div><div class="inspector-body" id="details"></div></aside>
 </main>
@@ -109,6 +137,7 @@ window.AGENT_FLOW_TOKEN = studioConfig.token;
 <script>/*__TRACE_SCRIPT__*/</script>
 <script>/*__TRACE_VIEW_SCRIPT__*/</script>
 <script>/*__GIT_REVIEW_SCRIPT__*/</script>
+<script>/*__HARNESS_OVERVIEW_SCRIPT__*/</script>
 <script type="application/json" id="agent-data">__AGENT_DATA__</script>
 <script>
 'use strict';
@@ -181,17 +210,27 @@ function connections(id) {
     return {node:nodes.get(outbound?edge.to:edge.from),label:terms[edge.kind]?.[outbound?0:1] || (outbound?edge.label:'Incoming · '+edge.label),edge};
   }).filter(link=>link.node);
 }
+function rememberSelection() {
+  try { history.replaceState({...history.state,studioView:{id:flow.id,variant:flow.variant,node:selected,view:preferredView,role:harnessRole}},''); } catch {}
+}
 function pick(id,focusHeading=false) {
   const wasClosed=document.querySelector('.layout').classList.contains('inspector-closed');
   document.querySelector('.layout').classList.remove('inspector-closed');
   if (!(wasClosed && selected===id && focusHeading)) {
     selected=id;
     $('sync').textContent=isDeepAgentFlow(flow) || studioConfig.notebook || nodes.get(id).source?.cell ? 'Refresh from source' : 'Sync with Python';
-    renderInventory(); renderGraph(); renderDetails();
+    const overview=updateHarnessView();
+    renderInventory();
+    if(overview) {
+      mapObserver?.disconnect();
+      $('details').replaceChildren();
+    } else {
+      renderGraph(); renderDetails();
+    }
   }
-  try { history.replaceState({...history.state,studioView:{id:flow.id,variant:flow.variant,node:id}},''); } catch {}
+  rememberSelection();
   if (focusHeading) {
-    const heading=document.querySelector('.identity h2');
+    const heading=$('harness-panel').hidden ? document.querySelector('.identity h2') : $('map-title');
     heading.focus({preventScroll:true});
     if (window.matchMedia('(max-width:979px)').matches) heading.scrollIntoView({block:'start'});
   }
@@ -201,7 +240,8 @@ function renderInventory() {
   container.replaceChildren();
   const groups=[...new Set([...Object.keys(kinds),...flow.nodes.map(node=>node.kind)])];
   for(const kind of groups){
-    const entries=flow.nodes.filter(node=>node.kind===kind && node.name.toLowerCase().includes(query));
+    const entries=flow.nodes.filter(node=>node.kind===kind && node.name.toLowerCase().includes(query) &&
+      ($('harness-panel').hidden || Array.isArray(flow.harness?.[node.id])));
     if(!entries.length) continue;
     const group=el('div'), heading=el('h3','group-heading',(kinds[kind] || kind)+'s');
     heading.append(el('span','',String(entries.length))); group.append(heading);
@@ -402,6 +442,7 @@ function setWorkflow(id,variantName) {
     flow.nodes=overview.nodes.filter(n=>visible.has(n.id));
     flow.edges=variant.edges;
     flow.root=variant.root;
+    flow.harness=variant.harness;
     flow.has_entry=true;
   }
   nodes=new Map(flow.nodes.map(n=>[n.id,n]));
@@ -419,6 +460,7 @@ function showEmptyWorkflow() {
   mapObserver?.disconnect();
   resetRunTrace();
   updateFramework(null);
+  updateHarnessView();
   $('workflow').disabled=true;
   $('search').disabled=true;
   $('variant-field').hidden=true;
@@ -441,7 +483,7 @@ function installPanes() {
   function resize() {
     const width=layout.clientWidth;
     if(width<631) return;
-    const withInspector=desktop.matches && !layout.classList.contains('inspector-closed');
+    const withInspector=desktop.matches && !layout.matches('.inspector-closed,.harness-active');
     const available=width-320-(nav.hidden?0:9)-(withInspector?9:0);
     const navDefault=desktop.matches?clamp(width*.18,210,278):205;
     const left=clamp(navWidth || navDefault,150,available-(withInspector?260:0));
@@ -490,6 +532,7 @@ function installPanes() {
   window.addEventListener('resize',resize);
 }
 installPanes();
+installHarnessView();
 installRunTrace();
 if (studioConfig.gitReview) installGitReview();
 document.querySelector('.surface').addEventListener('click', event => {

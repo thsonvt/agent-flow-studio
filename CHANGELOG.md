@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 2026-12-08 · Explore what an agent is configured to do
+
+- **Harness overview** groups source-backed findings by Context, Actions, Boundaries, and Persistence. Select an employee role to inspect its tools, see where a person must approve an action, and follow the evidence to a source line or notebook cell.
+
 ### 2026-12-08 · Inspect LangChain Deep Agents
 
 - Open a Deep Agents project or notebook with `afs`. Follow **Delegates to** from the main agent to a configured specialist and inspect its prompt, model, tools, and Python source.

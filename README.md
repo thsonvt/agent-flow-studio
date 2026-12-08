@@ -173,6 +173,16 @@ The panel button beside the Studio title collapses or expands navigation. Drag t
 
 ## Source support
 
+### Harness overview
+
+Open a Python agent project with `afs .`. Deep Agents workflows open on **Harness overview**. Choose an agent in the sidebar or switch to **Relationship map** to follow its connections. OpenAI Agents SDK workflows start on the map and also offer an overview of declared instructions, tools, handoffs, and guardrails.
+
+The overview groups findings into **Context** (guidance and skills), **Actions** (tools and delegation), **Boundaries** (approval, access, and limits), and **Persistence** (checkpoints and working files). Use **Employee role** when the scanner finds a connected role policy. An action can link to its approval rule. Expand **Show sources** for the file, line, or notebook cell behind a finding.
+
+**Configured in code** identifies a recognized registration or implementation. **Described in instructions** identifies guidance, including a tool's declared purpose. **Chosen at runtime** marks a value that depends on the application. The scan follows supported Python patterns and reads referenced repository copies of Markdown guidance; it describes configuration, not a completed run. A layer without findings may still have runtime behavior. **Refresh from source** rescans changes, and `afs . --export overview.html` saves an offline copy.
+
+### Frameworks
+
 For **LangChain Deep Agents**, run `afs .` in the project directory and select the Python file or notebook that calls `create_deep_agent(...)`. Follow **Delegates to** to inspect a specialist declared in `subagents=`, including dictionaries returned by simple helper functions. The inspector shows the declared model, system prompt, tools, and source. Collections chosen at runtime appear as Python references. To change a Deep Agent, edit its source and click **Refresh from source**. [LangChain subagent configuration](https://docs.langchain.com/oss/python/deepagents/subagents)
 
 The studio recognizes explicit Python `Agent(...)` declarations from the OpenAI Agents SDK. The example uses literal names, instructions, handoff descriptions, and local agent variables as handoff targets. These forms support visual editing. Source expressions built dynamically, imported definitions, and other Python logic can require inspection in the original file. Each displayed component includes its source location. The map describes configured relationships. A model run determines which available route it actually takes.

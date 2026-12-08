@@ -211,6 +211,7 @@ class Module:
 class Project:
     def __init__(self, root, *, review=False):
         self.root = root.resolve()
+        self.scan_root = self.root
         self.review = review
         self.modules = {}
 
@@ -298,6 +299,10 @@ def graph(project, module, covered):
         config = fields(call)
         name = project.display(home, config.get("name") or arguments(call)) or f"Agent at line {call.lineno}"
         text = {field: project.display(home, config.get(field)) for field in ("instructions", "handoff_description", "model")}
+        if text["instructions"]:
+            _, instructions = project.resolve(home, config.get("instructions"), certain=True)
+            if not isinstance(instructions, ast.Constant) or not isinstance(instructions.value, str):
+                text["instructions_dynamic"] = True
         model = config.get("model")
         editable = (isinstance(model, ast.Constant) and (model.value is None or isinstance(model.value, str))
                     or model is None and None not in config and not call.args)
@@ -477,6 +482,9 @@ def source_paths(search_root):
 
 
 def discover(project: Path, covered=None, *, directory=None, review=False):
+    if not review:
+        from .harness import attach_harness
+
     project = Path(project)
     if project.is_file():
         index = Project(project.parent, review=review)
@@ -488,14 +496,20 @@ def discover(project: Path, covered=None, *, directory=None, review=False):
         search_root = Path(directory).resolve()
     if not search_root.is_relative_to(index.root):
         raise ValueError("The scan directory must belong to the project.")
+    index.scan_root = search_root
     workflows = []
     for path in source_paths(search_root):
         module = index.load(path)
         if module:
             flow = graph(index, module, covered or set())
             if flow:
+                if not review:
+                    attach_harness(index, flow)
                 workflows.append(flow)
-            deep = deep_graph(index, module, covered or set())
+            declarations = None if review else {}
+            deep = deep_graph(index, module, covered or set(), declarations)
             if deep:
+                if not review:
+                    attach_harness(index, deep, declarations)
                 workflows.append(deep)
     return workflows
