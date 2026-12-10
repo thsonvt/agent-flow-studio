@@ -160,7 +160,7 @@ To reproduce the bundled run from the repository root, install `openai-agents==0
 
 ### Trace a live agent with Supabase
 
-The OpenAI Agents SDK recorder writes to the Supabase project selected by `SUPABASE_URL`. The first Builder Day run used the local project `agent-flow-studio`, running PostgreSQL in Docker. The [public landing page](https://agent-flow-studio-oss.vercel.app/) shows an example from that run. Your Studio process reads live traces from your own database.
+The OpenAI Agents SDK recorder writes to the Supabase project selected by `SUPABASE_URL`. At Supabase Builder Day Singapore, the order-lookup agent ran against both local Supabase and a hosted project in Singapore. The [landing page](https://agent-flow-studio-oss.vercel.app/) shows the hosted run. Its 11 spans include three model calls, the handoff to `OrdersAgent`, and its `lookup_order` tool call. Your Studio process reads live traces from your own database.
 
 **1. Prepare the database.** Choose one setup from the repository root.
 
