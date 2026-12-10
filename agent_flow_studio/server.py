@@ -15,7 +15,7 @@ from .source import discover
 from .models import model_catalog
 
 
-def render_page(project, extra_workflows=None, token=None, *, local_traces=False):
+def render_page(project, extra_workflows=None, token=None, *, local_traces=False, trace_backend="local"):
     workflows = extra_workflows() if extra_workflows else []
     covered = {
         (node["source"]["path"], node["source"]["line"])
@@ -34,6 +34,7 @@ def render_page(project, extra_workflows=None, token=None, *, local_traces=False
         page = page.replace(marker, assets.joinpath(filename).read_text(encoding="utf-8"))
     config = {"live": bool(token), "token": token, "langfuse": bool(token) and langfuse.configured(),
               "localTraces": bool(token and local_traces),
+              "traceBackend": trace_backend if token and local_traces else None,
               "gitReview": bool(token) and any((root / ".git").exists()
                                                for root in (project, *project.parents)),
               "notebook": project.name if project.is_file() else None}
@@ -56,10 +57,14 @@ def source_location(project, relative, source_roots):
     return project, relative
 
 
-def serve(project, port=8765, extra_workflows=None, *, source_roots=None, trace_dir=None, trace_db=None):
+def serve(project, port=8765, extra_workflows=None, *, source_roots=None, trace_dir=None, trace_db=None,
+          supabase=False):
     token = secrets.token_urlsafe(32)
     source_roots = source_roots or {}
-    if trace_db is not None:
+    if supabase:
+        from .supabase_store import SupabaseStore
+        runs = SupabaseStore.from_env()
+    elif trace_db is not None:
         from .trace_db import TraceDB
         runs = TraceDB(trace_db)
     else:
@@ -96,7 +101,9 @@ def serve(project, port=8765, extra_workflows=None, *, source_roots=None, trace_
                 return
             url = urlsplit(self.path)
             if url.path == "/":
-                self.reply(200, render_page(project, extra_workflows, token, local_traces=runs is not None), "text/html")
+                page = render_page(project, extra_workflows, token, local_traces=runs is not None,
+                                   trace_backend="supabase" if supabase else "local")
+                self.reply(200, page, "text/html")
             elif runs is not None and (url.path == "/api/runs" or url.path.startswith("/api/runs/")):
                 if not self.authorized():
                     return
@@ -106,7 +113,7 @@ def serve(project, port=8765, extra_workflows=None, *, source_roots=None, trace_
                 except FileNotFoundError:
                     self.reply(404, {"error": "Run not found."})
                 except (OSError, ValueError, RecursionError, RuntimeError):
-                    self.reply(422, {"error": "Could not read the local run history. Check the trace store."})
+                    self.reply(422, {"error": "Could not read run history. Check the trace store."})
             elif url.path == "/api/models":
                 try:
                     self.reply(200, model_catalog())
@@ -154,7 +161,7 @@ def serve(project, port=8765, extra_workflows=None, *, source_roots=None, trace_
                     if target is not None and (not isinstance(target, str) or len(target) > 256):
                         raise ValueError("Enter a target revision or leave it blank for working changes.")
                     report = compare(project, base.strip(), (target or "").strip() or None)
-                    if runs is not None and report["changes"]:
+                    if runs is not None and not supabase and report["changes"]:
                         from .review_evidence import attach_evidence
 
                         try:
@@ -194,10 +201,11 @@ def main():
     parser.add_argument("project", type=Path, nargs="?", default=Path.cwd(),
                         help="Project directory or Python Jupyter notebook (.ipynb)")
     parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--export", type=Path, help="Save a read-only interactive HTML snapshot")
+    parser.add_argument("--export", type=Path, help="Save a workflow-only HTML snapshot (run history is live)")
     history = parser.add_mutually_exclusive_group()
     history.add_argument("--trace-db", type=Path, help="Use this DuckDB database for local run history")
     history.add_argument("--trace-dir", type=Path, help="Read legacy JSON run history from this directory")
+    history.add_argument("--supabase", action="store_true", help="Read run history from Supabase using server credentials")
     args = parser.parse_args()
     project = args.project.resolve()
     if not (project.is_dir() or (project.is_file() and project.suffix == ".ipynb")):
@@ -207,4 +215,7 @@ def main():
             parser.error("Choose an export path separate from the input.")
         args.export.write_text(render_page(project), encoding="utf-8")
     else:
-        serve(project, args.port, trace_dir=args.trace_dir, trace_db=args.trace_db)
+        try:
+            serve(project, args.port, trace_dir=args.trace_dir, trace_db=args.trace_db, supabase=args.supabase)
+        except (OSError, ValueError) as exc:
+            parser.exit(1, f"Could not start Studio: {exc}\n")

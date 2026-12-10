@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 2026-12-10 · Follow agent runs from Supabase
+
+- Use `afs examples/support --supabase` to follow SDK handoffs and tool calls in **Supabase runs**. Run `python -m examples.trace_demo --supabase` to capture a fresh order lookup and compare its trace ID with the rows in Supabase.
+
 ### 2026-12-06 · Git review for agent routes
 
 - Open **Git changes** to compare two Git revisions, or compare a revision with your working tree. For each added or removed route, Studio shows the workflow variant, the caller, the destination, and the Python source location. Removed routes point to the base revision.

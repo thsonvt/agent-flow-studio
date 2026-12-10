@@ -2,6 +2,8 @@
 
 Agent Flow Studio turns an OpenAI Agents SDK Python project into an interactive workflow map. Overlay a recorded run to see which agent called each tool, follow a handoff to its Python definition, or preview a configuration edit.
 
+Store OpenAI Agents SDK traces in Supabase and follow model calls, handoffs and tools as they finish. [Set up Supabase tracing](#trace-a-live-agent-with-supabase) · [View the landing page](https://agent-flow-studio-oss.vercel.app/)
+
 ![Step 9 of a recorded support run highlights OrdersAgent calling lookup_order. The inspector identifies the caller and duration.](docs/run-trace.png)
 
 ## Run locally
@@ -85,6 +87,8 @@ flowchart LR
     Runner <-->|session history| History
     Runner -->|span recorder| Traces
     Traces -->|local HTTP API| Studio
+    Runner -->|with --supabase| S["Supabase · afs_runs and afs_spans"]
+    S -->|server polls Data API| Studio
 ```
 
 | DuckDB table | What it stores | How the app uses it |
@@ -153,6 +157,60 @@ with capture_run("run.json", name="Support request"):
 Import `run.json` on the matching workflow. The local recorder saves span names, types, parent IDs, timestamps, and error levels. Prompts, tool arguments, and responses are omitted. Your application's existing SDK exporters continue to operate according to their own settings.
 
 To reproduce the bundled run from the repository root, install `openai-agents==0.26.2` in a separate Python environment and run `python -m examples.trace_demo /tmp/support-trace.json`. The demo uses a scripted handoff and tool call and needs no API keys.
+
+### Trace a live agent with Supabase
+
+The OpenAI Agents SDK recorder writes to the Supabase project selected by `SUPABASE_URL`. The first Builder Day run used the local project `agent-flow-studio`, running PostgreSQL in Docker. The [public landing page](https://agent-flow-studio-oss.vercel.app/) shows an example from that run. Your Studio process reads live traces from your own database.
+
+**1. Prepare the database.** Choose one setup from the repository root.
+
+| Backend | Setup | Where to inspect rows |
+| --- | --- | --- |
+| Local Supabase | Start Docker and run `supabase start`. The CLI applies the [migration](supabase/migrations/20261210000000_agent_flow_traces.sql) on first start. For an existing local stack, run `supabase migration up --local`. | [Local Table Editor](http://127.0.0.1:54323/project/default/editor). The database is `postgres` on port `54322`. |
+| Hosted Supabase | In the project you want to use, open **SQL Editor** and run the same migration once. Set `SUPABASE_URL` to that project's URL and `SUPABASE_SECRET_KEY` to its server-side secret in your shell or secret manager. | **Table Editor** in that project's dashboard. [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys) |
+
+For a new hosted project you can also apply the migration from the CLI. Run `supabase link --project-ref YOUR_PROJECT_REF`, review `supabase db push --dry-run`, then run `supabase db push`. Linking selects the database for migrations. Set `SUPABASE_URL` and the matching server key separately for trace capture and monitoring.
+
+For the local stack, load the server credentials into your shell. These commands use the API endpoint and generated key from the running CLI project.
+
+```sh
+export SUPABASE_URL=http://127.0.0.1:54321
+export SUPABASE_SECRET_KEY="$(supabase status -o json | python3 -c 'import json,sys; s=json.load(sys.stdin); print(s.get("SECRET_KEY") or s["SERVICE_ROLE_KEY"])')"
+```
+
+**2. Start Studio and run an agent.** In a Python virtual environment, install the SDK and run both processes from the same configured shell. The first command after installation starts Studio in the background.
+
+```sh
+python -m pip install -e . 'openai-agents==0.26.2'
+python -m agent_flow_studio examples/support --supabase &
+python -m examples.trace_demo --supabase --scripted
+```
+
+The scripted run executes the order lookup tool with predetermined model replies. For live inference, use `python -m examples.trace_demo --supabase --ollama MODEL` with an installed tool-calling Ollama model, or `python -m examples.trace_demo --supabase --model MODEL` with `OPENAI_API_KEY` set for that model. The recorder prints the trace ID as soon as the run starts.
+
+**3. Watch the run and check the stored rows.** Open [Agent Flow Studio](http://127.0.0.1:8765) and select **router.py → TRIAGE → Run trace → Supabase runs → Follow newest run**. Studio polls once a second. When a model call, handoff, or tool finishes, its span becomes available as the recorder flushes each batch. Click **lookup_order** to see which agent called it, or select an earlier run from the picker.
+
+| Table | What to look for |
+| --- | --- |
+| `public.afs_runs` | Filter `id` by the printed trace ID. One row records the workflow, variant, start and end times, status (`running`, `completed`, or `failed`), and optional Git commit. |
+| `public.afs_spans` | Filter `run_id` by the same ID. Each row records one completed span with its name, type, timestamps, error level and parent ID. The parent IDs let Studio reconstruct the handoff and tool call on the map. |
+
+The recorder stores structural metadata. Prompts, replies and tool arguments are omitted. The server-side key stays in the Python processes. The picker reads the newest 100 run headers and filters them to the selected workflow. Set `AFS_COMMIT_SHA` to the full deployed Git SHA when it is known.
+
+To capture your own application, wrap the SDK invocation and pass the source path relative to the project you open in Studio.
+
+```python
+from agents import Runner
+from agent_flow_studio.capture import capture_run
+from agent_flow_studio.supabase_store import SupabaseStore
+
+with capture_run(store=SupabaseStore.from_env(), name="Order lookup",
+                 source_path="router.py", variant="TRIAGE") as trace:
+    result = await Runner.run(agent, user_message)
+print(trace.trace_id)
+```
+
+The [Slack support example](examples/support/slack_bot.py) also accepts `--supabase`. It stores run traces in Supabase and conversation history in local DuckDB.
 
 ### Load a run from Langfuse
 

@@ -16,6 +16,7 @@ dependencies = []
 duckdb = ["duckdb>=1.4,<2"]
 
 [project.scripts]
+afs = "agent_flow_studio.server:main"
 agent-flow-studio = "agent_flow_studio.server:main"
 
 [tool.setuptools]

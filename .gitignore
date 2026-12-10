@@ -9,3 +9,5 @@ build/
 .DS_Store
 /traces.duckdb
 /traces.duckdb.*
+/supabase/.temp/
+/supabase/.branches/

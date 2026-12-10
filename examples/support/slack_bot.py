@@ -53,15 +53,17 @@ async def seed_dm_history(session, event, context):
         await session.add_items(items)
 
 
-def message_handler(agent, trace_dir=None, *, store=None):
+def message_handler(agent, trace_dir=None, *, store=None, session_store=None):
     from agents import RunConfig, Runner
 
     from agent_flow_studio.capture import capture_run
     from agent_flow_studio.trace_db import TraceDB
 
     if (store is None) == (trace_dir is None):
-        raise ValueError("Choose a DuckDB store or a JSON trace directory.")
-    session_store = store if store is not None else TraceDB(Path(trace_dir) / "sessions.duckdb")
+        raise ValueError("Choose a trace store or a JSON trace directory.")
+    if session_store is None:
+        session_store = store if store is not None else TraceDB(Path(trace_dir) / "sessions.duckdb")
+    include_sensitive = os.getenv("AGENT_FLOW_TRACE_SENSITIVE") == "1"
     # Hold a conversation's lock across history retrieval, generation, and reply.
     locks = WeakValueDictionary()
 
@@ -91,7 +93,7 @@ def message_handler(agent, trace_dir=None, *, store=None):
                     if is_dm and not thread:
                         await seed_dm_history(session, event, context)
                     result = await Runner.run(agent, question, session=session,
-                                              run_config=RunConfig(trace_include_sensitive_data=False))
+                                              run_config=RunConfig(trace_include_sensitive_data=include_sensitive))
                     reply = slack_reply(result)
             except Exception as error:
                 logging.getLogger(__name__).error("Support run failed (%s)", type(error).__name__)
@@ -103,13 +105,13 @@ def message_handler(agent, trace_dir=None, *, store=None):
     return answer_message
 
 
-async def serve(trace_dir=None, *, store=None):
+async def serve(trace_dir=None, *, store=None, session_store=None):
     from slack_bolt.adapter.socket_mode.async_handler import AsyncSocketModeHandler
     from slack_bolt.async_app import AsyncApp
     from .router import build_triage_routed_agents
 
     app = AsyncApp(token=os.environ["SLACK_BOT_TOKEN"])
-    handler = message_handler(build_triage_routed_agents(), trace_dir, store=store)
+    handler = message_handler(build_triage_routed_agents(), trace_dir, store=store, session_store=session_store)
     app.event("app_mention")(handler)
     app.event("message")(handler)
     await AsyncSocketModeHandler(app, os.environ["SLACK_APP_TOKEN"]).start_async()
@@ -123,7 +125,12 @@ def main():
     storage = parser.add_mutually_exclusive_group()
     storage.add_argument("--trace-db", type=Path, help="DuckDB file for run history and conversation memory")
     storage.add_argument("--trace-dir", type=Path, help="Write a JSON file per run to this directory")
+    storage.add_argument("--supabase", action="store_true", help="Write structural agent traces to Supabase")
+    parser.add_argument("--session-db", type=Path,
+                        help="Local conversation database for --supabase (default: existing traces.duckdb)")
     args = parser.parse_args()
+    if args.session_db and not args.supabase:
+        parser.error("--session-db requires --supabase.")
     from dotenv import load_dotenv
 
     env_file = args.env_file or Path(__file__).resolve().parents[2] / ".env"
@@ -131,6 +138,18 @@ def main():
         parser.error("The selected environment file does not exist.")
     load_dotenv(env_file, override=True)
     logging.basicConfig(level=logging.INFO)
+    default_db = Path(__file__).resolve().parents[2] / "traces.duckdb"
+    if args.supabase:
+        from agent_flow_studio.supabase_store import SupabaseStore
+        from agent_flow_studio.trace_db import TraceDB
+
+        try:
+            store = SupabaseStore.from_env()
+            sessions = TraceDB(args.session_db or os.getenv("AGENT_FLOW_TRACE_DB") or default_db)
+        except (OSError, ValueError) as exc:
+            parser.exit(1, f"Could not configure the trace or session store: {exc}\n")
+        asyncio.run(serve(store=store, session_store=sessions))
+        return
     db, folder = args.trace_db, args.trace_dir
     if db is None and folder is None:
         db = os.getenv("AGENT_FLOW_TRACE_DB")
@@ -140,7 +159,7 @@ def main():
     else:
         from agent_flow_studio.trace_db import TraceDB
 
-        path = Path(db).expanduser() if db else Path(__file__).resolve().parents[2] / "traces.duckdb"
+        path = Path(db).expanduser() if db else default_db
         asyncio.run(serve(store=TraceDB(path)))
 
 

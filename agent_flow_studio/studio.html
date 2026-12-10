@@ -75,7 +75,7 @@ summary{cursor:pointer;font-weight:650;font-size:13px}.file-line{font:11px/1.5 u
 <section class="map" aria-labelledby="map-title"><div class="map-top"><div class="title-row"><h2 id="map-title">Relationship map</h2><div class="map-actions"><span class="count" id="count"></span><button id="sync" class="sync-button" type="button" hidden>Sync with Python</button></div></div><div class="legend" id="legend"></div><div id="model-catalog" hidden><span id="model-catalog-status" role="status"></span> <button id="refresh-models" type="button">Refresh models</button></div><p id="sync-status" class="sync-status" role="status"></p>
 <details id="run-trace"><summary>Run trace <span id="trace-summary"></span></summary>
 <div id="local-run-controls" hidden>
-<label for="local-run-select">Local runs</label>
+<label for="local-run-select" id="run-store-label">Local runs</label>
 <select id="local-run-select"><option value="@latest">Follow newest run</option><option value="@paused">Pause live updates</option></select>
 <span id="local-run-status" role="status"></span>
 </div>
@@ -368,7 +368,7 @@ function setWorkflow(id,variantName) {
     const picker = $('local-run-select');
     if (picker.value !== '@paused') {
       picker.value = '@latest';
-      $('local-run-status').textContent = 'Checking local runs…';
+      $('local-run-status').textContent = 'Checking run history…';
     }
   }
   $('workflow').value=id;

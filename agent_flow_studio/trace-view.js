@@ -162,6 +162,7 @@ function pauseLocalRuns() {
 
 function installLocalRuns() {
   const picker = $('local-run-select');
+  if (studioConfig.traceBackend === 'supabase') $('run-store-label').textContent = 'Supabase runs';
   $('local-run-controls').hidden = false;
   $('run-trace').open = true;
   let busy = false;
@@ -175,7 +176,7 @@ function installLocalRuns() {
   }
   async function get(path) {
     const response = await fetch(path, {headers: {'X-Agent-Flow-Token': studioConfig.token}, cache: 'no-store'});
-    if (!response.ok) throw new Error('Could not read local runs (HTTP ' + response.status + ').');
+    if (!response.ok) throw new Error('Could not read run history (HTTP ' + response.status + ').');
     return response.json();
   }
   async function poll() {
@@ -218,7 +219,7 @@ function installLocalRuns() {
         const raw = await get('/api/runs/' + encodeURIComponent(target.id));
         if (request !== traceRequest || editingSource()) return;
         if (raw.id !== target.id || (raw.source?.path && !localRunMatches(raw))) {
-          throw new Error('Run source changed. Refreshing local runs.');
+          throw new Error('Run source changed. Refreshing run history.');
         }
         const trace = Array.isArray(raw.observations) && !raw.observations.length
           ? {id: raw.id, name: raw.name || raw.id, steps: []} : mapRunTrace(raw, flow);
@@ -229,7 +230,7 @@ function installLocalRuns() {
         showRunTrace(trace, raw.status);
         localVersion = version;
       }
-      status(label + ' · ' + target.id.slice(-8));
+      status([label, target.id.slice(-8), target.commit && target.commit.slice(0, 8)].filter(Boolean).join(' · '));
     } catch (error) {
       if (request === traceRequest) status(error.message + ' Retrying…');
     } finally { busy = false; }
@@ -238,7 +239,7 @@ function installLocalRuns() {
     traceRequest++;
     localVersion = '';
     if (picker.value === '@paused') pauseLocalRuns();
-    else { status('Loading local run…'); poll(); }
+    else { status('Loading run…'); poll(); }
   };
   setInterval(poll, 1000);
   document.addEventListener('visibilitychange', poll);

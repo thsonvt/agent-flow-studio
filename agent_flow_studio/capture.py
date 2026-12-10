@@ -1,13 +1,15 @@
-"""Capture one OpenAI Agents SDK run for local inspection in Studio."""
+"""Capture OpenAI Agents SDK runs for inspection in Studio."""
 
 import json
 import os
+import re
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from functools import partial
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import Lock
+from time import monotonic
 from weakref import WeakSet
 
 from agents.tracing import TracingProcessor, get_current_trace, get_trace_provider, trace
@@ -53,18 +55,28 @@ def _write_json(target, document):
         Path(file.name).unlink(missing_ok=True)
 
 
+def _header(run_id, name, live, source_path, variant):
+    header = {"id": run_id, "name": name}
+    if commit := os.getenv("AFS_COMMIT_SHA", "").strip():
+        if not re.fullmatch(r"[0-9a-fA-F]{40}|[0-9a-fA-F]{64}", commit):
+            raise ValueError("AFS_COMMIT_SHA must be a full Git commit hash.")
+        header["commit"] = commit.lower()
+    if live:
+        header.update(status="running", startTime=_now(), endTime=None)
+        if source_path:
+            header["source"] = {"path": source_path, "variant": variant}
+    return header
+
+
 class _RunSnapshot:
-    def __init__(self, save, run_id, name, live, source_path, variant):
+    def __init__(self, save, header, live):
         self.save = save
         self.live = live
         self.lock = Lock()
         self.closed = False
         self.observations = {}
-        self.header = {"id": run_id, "name": name}
+        self.header = header
         if live:
-            self.header.update(status="running", startTime=_now(), endTime=None)
-            if source_path:
-                self.header["source"] = {"path": source_path, "variant": variant}
             self.write()
 
     def write(self):
@@ -85,6 +97,46 @@ class _RunSnapshot:
             if self.live:
                 self.header.update(status=status, endTime=_now())
             self.write()
+
+
+class _SpanStream:
+    """Publish a run header immediately and send immutable spans as they finish."""
+
+    batch_size = 32
+
+    def __init__(self, store, header):
+        self.store = store
+        self.header = header
+        self.pending = []
+        self.last_flush = None
+        self.closed = False
+        self.lock = Lock()
+        store.start_run(header)
+
+    def flush(self):
+        while self.pending:
+            batch = self.pending[:self.batch_size]
+            self.store.append_spans(self.header["id"], batch)
+            # Retain a failed batch for retry on the next callback or at run end.
+            del self.pending[:len(batch)]
+        self.last_flush = monotonic()
+
+    def record(self, span):
+        if span.ended_at is None:
+            return
+        with self.lock:
+            if self.closed:
+                return
+            self.pending.append(_observation(span))
+            if (self.last_flush is None or len(self.pending) >= self.batch_size
+                    or monotonic() - self.last_flush >= 1):
+                self.flush()
+
+    def finish(self, status):
+        with self.lock:
+            self.closed = True
+            self.flush()
+            self.store.finish_run({**self.header, "status": status, "endTime": _now()})
 
 
 class _Recorder(TracingProcessor):
@@ -125,9 +177,10 @@ def capture_run(path=None, *, store=None, name="Agent run", live=False, source_p
 
     Normally path is an output file. With live=True it is a directory where
     Studio can follow one trace-ID-named file per run, starting at context
-    entry. Pass store=TraceDB(...) to save live snapshots in an existing store
-    instead. source_path and variant identify the graph in that Studio project.
-    Existing SDK exporters continue to operate.
+    entry. A TraceDB store saves snapshots. A SupabaseStore streams completed
+    spans. source_path and variant identify the Studio graph. AFS_COMMIT_SHA
+    optionally identifies the deployed source revision. Existing SDK exporters
+    continue to operate.
     """
     if (path is None) == (store is None):
         raise ValueError("Pass exactly one trace file/directory path or trace store.")
@@ -141,24 +194,33 @@ def capture_run(path=None, *, store=None, name="Agent run", live=False, source_p
     run = trace(name)
     if run.export() is None:
         raise RuntimeError("Enable SDK tracing before capturing a run.")
-    if store is None:
-        target = Path(path)
-        if live:
-            target.mkdir(mode=0o700, parents=True, exist_ok=True)
-            target = target / f"{run.trace_id}.json"
-        save = partial(_write_json, target)
+    live = live or store is not None
+    header = _header(run.trace_id, name, live, source_path, variant)
+    if callable(getattr(store, "start_run", None)):
+        snapshot = _SpanStream(store, header)
     else:
-        live = True
-        save = store.save
-    snapshot = _RunSnapshot(save, run.trace_id, name, live, source_path, variant)
+        if store is None:
+            target = Path(path)
+            if live:
+                target.mkdir(mode=0o700, parents=True, exist_ok=True)
+                target = target / f"{run.trace_id}.json"
+            save = partial(_write_json, target)
+        else:
+            save = store.save
+        snapshot = _RunSnapshot(save, header, live)
     with _recorder.lock:
         _recorder.runs[run.trace_id] = snapshot
-    status = "failed"
     try:
         with run:
             yield run
-        status = "completed"
+    except BaseException as run_error:
+        try:
+            snapshot.finish("failed")
+        except Exception as store_error:
+            raise run_error from store_error
+        raise
+    else:
+        snapshot.finish("completed")
     finally:
         with _recorder.lock:
             del _recorder.runs[run.trace_id]
-        snapshot.finish(status)

@@ -179,6 +179,33 @@ class CaptureTests(unittest.TestCase):
             self.assertNotIn(content, json.dumps(saved))
 
     @unittest.skipUnless(find_spec("duckdb"), "Slack conversation memory requires DuckDB")
+    def test_slack_keeps_conversation_local_when_traces_stream_to_a_separate_store(self):
+        from agent_flow_studio.trace_db import TraceDB
+        from agents import Agent
+        from agents.testing import ScriptedModel, assistant_message
+        from examples.support.slack_bot import message_handler
+
+        sessions = TraceDB(self.folder / "sessions.duckdb")
+        remote = SimpleNamespace(start_run=Mock(), append_spans=Mock(), finish_run=Mock())
+        model = ScriptedModel([[assistant_message("Your parcel arrives Tuesday.")]], emit_traces=True)
+        handler = message_handler(Agent(name="Support", model=model), store=remote, session_store=sessions)
+        event = {"type": "app_mention", "team": "T", "channel": "C", "user": "U",
+                 "text": "Where is my parcel?", "ts": "100.001"}
+        say = AsyncMock()
+        asyncio.run(handler(event, SimpleNamespace(bot_user_id="B", team_id="T"), say))
+        model.assert_complete()
+        self.assertIn("Your parcel arrives Tuesday.", say.await_args.kwargs["text"])
+        start = remote.start_run.call_args.args[0]
+        self.assertEqual(remote.finish_run.call_args.args[0]["status"], "completed")
+        self.assertEqual(remote.append_spans.call_args.args[0], start["id"])
+        calls = repr(remote.append_spans.call_args_list)
+        self.assertNotIn("my parcel", calls)
+        self.assertNotIn("arrives Tuesday", calls)
+        self.assertEqual(sessions.list(), [])
+        history = asyncio.run(sessions.session("T:B:C:100.001").get_items())
+        self.assertEqual(history[0]["content"], event["text"])
+
+    @unittest.skipUnless(find_spec("duckdb"), "Slack conversation memory requires DuckDB")
     def test_slack_dm_failure_and_ignored_messages(self):
         from agents import Runner
         from examples.support.slack_bot import message_handler
